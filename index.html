@@ -462,9 +462,9 @@ h3 {
 
 .credentials {
     list-style: none;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px 28px;
+    column-count: 2;
+    column-gap: 28px;
+    column-fill: balance;
     margin-top: 4px;
     text-align: left;
 }
@@ -475,6 +475,13 @@ h3 {
     line-height: 1.5;
     font-size: 1.05rem;
     color: #24384a;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 12px;
+}
+
+.credentials li:last-child {
+    margin-bottom: 0;
 }
 
 .credentials li::before {
@@ -726,8 +733,7 @@ footer {
 }
 
 @media (max-width: 900px) {
-    .trust-grid,
-    .credentials {
+    .trust-grid {
         grid-template-columns: 1fr 1fr;
     }
 }
@@ -753,9 +759,12 @@ footer {
         justify-content: center;
     }
 
-    .cards,
-    .credentials {
+    .cards {
         grid-template-columns: 1fr;
+    }
+
+    .credentials {
+        column-count: 1;
     }
 
     .founder-card,
