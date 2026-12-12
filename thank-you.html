@@ -1,74 +1,145 @@
 <!DOCTYPE html>
-
 <html lang="en">
-
 <head>
-
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
 <title>Thank You | Altiora Wellness Consulting</title>
-
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
 <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-
 <style>
+* { box-sizing: border-box; }
 
-body{
-    font-family:'Lato',sans-serif;
-    background:#EAF7FC;
-    color:#1E2D3D;
-    text-align:center;
-    padding:80px 25px;
+body {
+    font-family: 'Lato', sans-serif;
+    font-size: 1.0625rem;
+    background: linear-gradient(180deg, #b9ecff 0%, #e7f6fc 55%, #f4fafc 100%);
+    color: #1E2D3D;
+    text-align: center;
+    margin: 0;
+    min-height: 100vh;
+    padding: 36px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
 }
 
-.container{
-    max-width:700px;
-    margin:auto;
-    background:white;
-    padding:50px;
-    border-radius:20px;
-    box-shadow:0 8px 25px rgba(0,0,0,.12);
+.brand {
+    display: block;
+    width: min(220px, 70%);
+    margin: 0 auto 22px;
 }
 
-h1{
-    color:#12345B;
-    font-family:'Playfair Display',serif;
+.brand img {
+    width: 100%;
+    height: auto;
+    display: block;
 }
 
-a{
-    display:inline-block;
-    margin-top:30px;
-    background:#12345B;
-    color:white;
-    text-decoration:none;
-    padding:14px 30px;
-    border-radius:30px;
+.container {
+    max-width: 680px;
+    margin: auto;
+    background: #fff;
+    padding: 48px 40px;
+    border-radius: 24px;
+    box-shadow: 0 16px 40px rgba(18, 52, 91, 0.1);
+    border: 1px solid rgba(18, 52, 91, 0.06);
 }
 
+.mark {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 18px;
+    border-radius: 50%;
+    background: #e7f6fc;
+    color: #12345B;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mark svg {
+    width: 30px;
+    height: 30px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+h1 {
+    color: #12345B;
+    font-family: 'Playfair Display', serif;
+    font-weight: 600;
+    font-size: clamp(1.9rem, 3vw, 2.3rem);
+    margin: 0 0 14px;
+}
+
+p {
+    margin: 0;
+    line-height: 1.7;
+}
+
+p + p {
+    margin-top: 12px;
+}
+
+a.button {
+    display: inline-block;
+    margin-top: 28px;
+    background: #12345B;
+    color: #fff;
+    text-decoration: none;
+    padding: 14px 30px;
+    border-radius: 999px;
+    font-weight: 700;
+    box-shadow: 0 8px 20px rgba(18, 52, 91, 0.16);
+}
+
+a.button:hover {
+    background: #0c2744;
+}
+
+a.button:focus-visible,
+.brand:focus-visible {
+    outline: 3px solid #7ec8e3;
+    outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+    .container {
+        padding: 36px 22px;
+    }
+}
 </style>
-
 </head>
-
 <body>
+
+<a class="brand" href="index.html">
+    <img src="altiora-logo.png" alt="Altiora Wellness Consulting">
+</a>
 
 <div class="container">
 
+<div class="mark" aria-hidden="true">
+    <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+</div>
+
 <h1>Thank You</h1>
 
-<p>
-Your request has been received.
-</p>
+<p>Your request has been received.</p>
 
 <p>
 Thank you for reaching out to Altiora Wellness Consulting. We will review your information and connect with you shortly.
 </p>
 
-<a href="index.html">
-Return to Altiora
-</a>
+<a class="button" href="index.html">Return to Altiora</a>
 
 </div>
 
 </body>
-
 </html>
