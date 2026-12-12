@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
 <title>Thank You | Altiora Wellness Consulting</title>
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -105,9 +106,26 @@ a.button:hover {
 }
 
 a.button:focus-visible,
-.brand:focus-visible {
+.brand:focus-visible,
+.page-footer a:focus-visible {
     outline: 3px solid #7ec8e3;
     outline-offset: 3px;
+}
+
+.page-footer {
+    margin-top: 22px;
+}
+
+.page-footer a {
+    color: #12345B;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-decoration: none;
+    border-bottom: 1px solid rgba(18, 52, 91, 0.35);
+}
+
+.page-footer a:hover {
+    border-bottom-color: #12345B;
 }
 
 @media (max-width: 640px) {
@@ -140,6 +158,10 @@ Thank you for reaching out to Altiora Wellness Consulting. We will review your i
 <a class="button" href="index.html">Return to Altiora</a>
 
 </div>
+
+<footer class="page-footer">
+    <a href="privacy.html">Privacy &amp; Scope</a>
+</footer>
 
 </body>
 </html>
