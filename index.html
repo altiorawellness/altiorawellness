@@ -419,7 +419,7 @@ h3 {
 #founder {
     position: relative;
     overflow: hidden;
-    padding: 72px 24px;
+    padding: 64px 24px 112px;
 }
 
 #founder::before {
@@ -428,8 +428,8 @@ h3 {
     inset: 0;
     background:
         linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0) 72px),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(18, 52, 91, 0.12)),
-        url("lakes.jpeg") center 30% / cover no-repeat;
+        linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 42%, rgba(255, 255, 255, 0.02) 100%),
+        url("lakes.jpeg") center 42% / cover no-repeat;
     z-index: 0;
 }
 
@@ -438,11 +438,20 @@ h3 {
     z-index: 1;
     max-width: 820px;
     margin: 0 auto;
-    background: rgba(255, 255, 255, 0.96);
-    border: 1px solid rgba(255, 255, 255, 0.8);
+    background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.92) 0%,
+        rgba(255, 255, 255, 0.91) 55%,
+        rgba(255, 255, 255, 0.86) 72%,
+        rgba(255, 255, 255, 0.78) 88%,
+        rgba(255, 255, 255, 0.74) 100%
+    );
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+    border: 1px solid rgba(255, 255, 255, 0.72);
     border-radius: 24px;
     padding: 44px 48px 40px;
-    box-shadow: 0 18px 48px rgba(18, 52, 91, 0.14);
+    box-shadow: 0 18px 48px rgba(18, 52, 91, 0.12);
 }
 
 .founder-card .subhead {
@@ -747,6 +756,14 @@ footer {
 
     .logo img {
         width: min(250px, 86%);
+    }
+
+    #founder {
+        padding-bottom: 88px;
+    }
+
+    #founder::before {
+        background-position: 8% 50%, 8% 50%, 8% 50%;
     }
 }
 
