@@ -147,9 +147,21 @@ button:focus-visible,
 .back:focus-visible,
 .brand:focus-visible,
 .form-note a:focus-visible,
+.call-line a:focus-visible,
 .page-footer a:focus-visible {
     outline: 3px solid #7ec8e3;
     outline-offset: 3px;
+}
+
+.call-line {
+    margin: 10px 0 18px;
+    color: #24384a;
+}
+
+.call-line a {
+    color: #12345B;
+    font-weight: 700;
+    text-underline-offset: 3px;
 }
 
 .form-note {
@@ -215,6 +227,10 @@ button:focus-visible,
 
 <p class="intro">
 Thank you for reaching out. This form helps us understand how we may best support you.
+</p>
+
+<p class="call-line">
+Prefer to call? <a href="tel:+17789608119">(778) 960-8119</a>
 </p>
 
 <form action="https://formspree.io/f/meebjaea" method="POST">

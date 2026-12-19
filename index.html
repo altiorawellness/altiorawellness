@@ -35,6 +35,7 @@
   "description": "Altiora Wellness Consulting offers wellness coaching, consulting, education, and program design services grounded in over 17 years of experience in addiction recovery, personal wellbeing, and community support.",
   "slogan": "Look Within, Rise Above.",
   "email": "info@altiorawellness.ca",
+  "telephone": "+1-778-960-8119",
   "image": "https://altiorawellness.ca/altiora-logo.png",
   "founder": {
     "@type": "Person",
@@ -879,6 +880,12 @@ h3 {
 .contact-email {
     margin-top: 22px;
     font-size: 1.05rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    column-gap: 0.7rem;
+    row-gap: 8px;
 }
 
 .contact a {
@@ -887,6 +894,15 @@ h3 {
 
 .contact-email a {
     text-underline-offset: 3px;
+}
+
+.contact-email .contact-sep {
+    color: rgba(234, 247, 252, 0.72);
+}
+
+.contact-email a:focus-visible {
+    outline: 3px solid #7ec8e3;
+    outline-offset: 3px;
 }
 
 footer {
@@ -920,6 +936,40 @@ footer {
 .footer-notice strong {
     color: #fff;
     font-weight: 700;
+}
+
+.footer-contact {
+    margin-top: 14px;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    column-gap: 0.65rem;
+    row-gap: 6px;
+}
+
+.footer-contact a {
+    color: #C7D2D9;
+    font-weight: 700;
+    text-decoration: none;
+    border-bottom: 1px solid rgba(199, 210, 217, 0.5);
+}
+
+.footer-contact a:hover,
+.footer-contact a:focus-visible {
+    color: #fff;
+    border-bottom-color: #fff;
+}
+
+.footer-contact a:focus-visible {
+    outline: 3px solid #7ec8e3;
+    outline-offset: 3px;
+}
+
+.footer-contact .contact-sep {
+    color: #C7D2D9;
 }
 
 .footer-links {
@@ -1028,6 +1078,16 @@ footer {
     .contact {
         padding-left: 18px;
         padding-right: 18px;
+    }
+
+    .contact-email,
+    .footer-contact {
+        flex-direction: column;
+        row-gap: 8px;
+    }
+
+    .contact-sep {
+        display: none;
     }
 
     .hero {
@@ -1222,7 +1282,7 @@ Grounded in over 17 years of frontline experience, we believe everyone can move 
         <h3>1 — Start a Conversation</h3>
 
         <p>
-            Reach out by email, or book a free 20-minute consultation through the intake form. We’ll take the time to listen, understand your concerns, and discuss what support may be helpful.
+            Reach out by phone or email, or book a free 20-minute consultation through the intake form. We’ll take the time to listen, understand your concerns, and discuss what support may be helpful.
         </p>
 
     </div>
@@ -1529,8 +1589,9 @@ Practical Guidance
     </a>
 
     <p class="contact-email">
-        Email:
-        <a href="mailto:info@altiorawellness.ca">info@altiorawellness.ca</a>
+        <span>Phone: <a href="tel:+17789608119">(778) 960-8119</a></span>
+        <span class="contact-sep" aria-hidden="true">·</span>
+        <span>Email: <a href="mailto:info@altiorawellness.ca">info@altiorawellness.ca</a></span>
     </p>
 
 </section>
@@ -1541,6 +1602,12 @@ Practical Guidance
 
     <p style="margin-top:6px;">
         Look Within, Rise Above.
+    </p>
+
+    <p class="footer-contact">
+        <a href="tel:+17789608119">(778) 960-8119</a>
+        <span class="contact-sep" aria-hidden="true">·</span>
+        <a href="mailto:info@altiorawellness.ca">info@altiorawellness.ca</a>
     </p>
 
     <div class="footer-notice">

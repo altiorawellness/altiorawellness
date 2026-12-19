@@ -197,6 +197,37 @@ footer .footer-tagline {
     margin-top: 6px;
 }
 
+.footer-contact {
+    margin-top: 14px;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    column-gap: 0.65rem;
+    row-gap: 6px;
+}
+
+.footer-contact a {
+    color: #C7D2D9;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-decoration: none;
+    border-bottom: 1px solid rgba(199, 210, 217, 0.5);
+}
+
+.footer-contact a:hover,
+.footer-contact a:focus-visible {
+    color: #fff;
+    border-bottom-color: #fff;
+}
+
+.footer-contact .contact-sep {
+    color: #C7D2D9;
+    font-weight: 400;
+}
+
 .footer-links {
     margin-top: 14px;
 }
@@ -221,12 +252,22 @@ footer .footer-tagline {
 
 .brand:focus-visible,
 .card a:focus-visible,
-.footer-links a:focus-visible {
+.footer-links a:focus-visible,
+.footer-contact a:focus-visible {
     outline: 3px solid #7ec8e3;
     outline-offset: 3px;
 }
 
 @media (max-width: 640px) {
+    .footer-contact {
+        flex-direction: column;
+        row-gap: 8px;
+    }
+
+    .contact-sep {
+        display: none;
+    }
+
     header {
         padding: 32px 16px 4px;
     }
@@ -311,14 +352,14 @@ footer .footer-tagline {
                 </p>
             </div>
             <p>
-                The intake form and email inbox are not monitored as emergency services.
+                The intake form, email inbox, and business phone are not monitored as emergency services.
             </p>
         </section>
 
         <section>
             <h2>Access, Updates &amp; Deletion</h2>
             <p>
-                You can email <a href="mailto:info@altiorawellness.ca">info@altiorawellness.ca</a> at any time to request access to, correction of, or deletion of information you submitted.
+                You can call <a href="tel:+17789608119">(778) 960-8119</a> or email <a href="mailto:info@altiorawellness.ca">info@altiorawellness.ca</a> at any time to request access to, correction of, or deletion of information you submitted.
             </p>
         </section>
 
@@ -332,6 +373,11 @@ footer .footer-tagline {
 <footer>
     <p class="footer-brand">Altiora Wellness Consulting</p>
     <p class="footer-tagline">Look Within, Rise Above.</p>
+    <p class="footer-contact">
+        <a href="tel:+17789608119">(778) 960-8119</a>
+        <span class="contact-sep" aria-hidden="true">·</span>
+        <a href="mailto:info@altiorawellness.ca">info@altiorawellness.ca</a>
+    </p>
     <p class="footer-links">
         <a href="privacy.html" aria-current="page">Privacy &amp; Scope</a>
     </p>
