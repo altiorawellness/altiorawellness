@@ -18,6 +18,11 @@
  *   Name:  Test Client
  *   Email: client@altiorawellness.ca
  *   Code:  ALTIORA-DEMO
+ *
+ * Ben's review login (short code for phone testing):
+ *   Name:  Ben
+ *   Email: info@altiorawellness.ca
+ *   Code:  BEN1
  */
 window.ALTIORA_CLIENTS = [
   {
@@ -28,6 +33,6 @@ window.ALTIORA_CLIENTS = [
   {
     name: "Ben",
     email: "info@altiorawellness.ca",
-    code: "ALTIORA-BEN"
+    code: "BEN1"
   }
 ];
