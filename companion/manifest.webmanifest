@@ -1,0 +1,32 @@
+{
+  "name": "Altiora Companion",
+  "short_name": "Altiora",
+  "description": "A daily companion for Altiora Wellness coaching clients.",
+  "start_url": "/companion/",
+  "scope": "/companion/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4efe6",
+  "theme_color": "#12345B",
+  "lang": "en-CA",
+  "icons": [
+    {
+      "src": "/web-app-manifest-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/web-app-manifest-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
