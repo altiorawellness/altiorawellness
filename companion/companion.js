@@ -62,6 +62,10 @@
         return String(value || "").trim().toLowerCase();
     }
 
+    function normalizeCode(value) {
+        return String(value || "").replace(/\s+/g, "").toLowerCase();
+    }
+
     function escapeHtml(value) {
         return String(value || "")
             .replace(/&/g, "&amp;")
@@ -166,9 +170,9 @@
     function findClient(email, code) {
         var list = window.ALTIORA_CLIENTS || [];
         var emailNorm = normalize(email);
-        var codeNorm = normalize(code);
+        var codeNorm = normalizeCode(code);
         for (var i = 0; i < list.length; i += 1) {
-            if (normalize(list[i].email) === emailNorm && normalize(list[i].code) === codeNorm) {
+            if (normalize(list[i].email) === emailNorm && normalizeCode(list[i].code) === codeNorm) {
                 return list[i];
             }
         }
@@ -304,7 +308,7 @@
             '<label for="email">Email</label>' +
             '<input id="email" name="email" type="email" autocomplete="email" required value="' + escapeHtml(draft.email || "") + '">' +
             '<label for="code">Access code</label>' +
-            '<input id="code" name="code" type="password" autocomplete="current-password" required value="' + escapeHtml(draft.code || "") + '">' +
+            '<input id="code" name="code" type="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" required value="' + escapeHtml(draft.code || "") + '">' +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<button class="btn" type="submit">Enter</button>' +
             '<p class="hint">Your reflections stay on this device. They are not sent to a server.</p>' +
@@ -859,7 +863,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=2", { scope: "./" }).catch(function () {});
         });
     }
 
