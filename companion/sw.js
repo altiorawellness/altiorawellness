@@ -1,15 +1,16 @@
 /* Lightweight service worker for Altiora Companion.
    Scope is /companion/ so the public marketing site is left alone.
-   Network-first keeps access codes and copy current when online. */
+   Network-first with cache: "no-cache" revalidates GitHub Pages files
+   when online, so access-code updates are not stuck behind a 10-minute HTTP cache. */
 
-const CACHE = "altiora-companion-v1";
+const CACHE = "altiora-companion-v2";
 const PRECACHE = [
   "/companion/",
   "/companion/index.html",
-  "/companion/companion.css",
-  "/companion/companion.js",
-  "/companion/clients.js",
-  "/companion/quotes.js",
+  "/companion/companion.css?v=2",
+  "/companion/companion.js?v=2",
+  "/companion/clients.js?v=2",
+  "/companion/quotes.js?v=2",
   "/companion/manifest.webmanifest",
   "/altiora-logo.png",
   "/apple-touch-icon.png",
@@ -56,7 +57,7 @@ self.addEventListener("fetch", function (event) {
   }
 
   event.respondWith(
-    fetch(request).then(function (response) {
+    fetch(request, { cache: "no-cache" }).then(function (response) {
       if (response && response.ok) {
         var copy = response.clone();
         caches.open(CACHE).then(function (cache) {
