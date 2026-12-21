@@ -292,6 +292,7 @@ nav {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
+    align-items: center;
     gap: 4px;
 }
 
@@ -312,8 +313,17 @@ nav {
 }
 
 .nav-links a.nav-portal {
+    background: var(--navy);
+    color: #fff;
     font-weight: 700;
-    color: var(--muted);
+    padding: 8px 18px;
+    border-radius: 999px;
+}
+
+.nav-links a.nav-portal:hover,
+.nav-links a.nav-portal:focus-visible {
+    background: #0c2744;
+    color: #fff;
 }
 
 .hero {
