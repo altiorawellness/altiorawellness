@@ -242,6 +242,31 @@ button:focus-visible,
     margin-top: 12px;
 }
 
+.remember-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    margin: 16px 0 2px;
+    padding: 4px 0;
+    font-weight: 700;
+    color: var(--navy);
+    cursor: pointer;
+}
+
+.remember-row input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: #12345B;
+}
+
+.remember-row input[type="checkbox"]:focus-visible {
+    outline: 3px solid #7ec8e3;
+    outline-offset: 2px;
+}
+
 .values-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
