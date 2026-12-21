@@ -905,7 +905,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=3", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=4", { scope: "./" }).catch(function () {});
         });
     }
 
