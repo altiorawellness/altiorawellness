@@ -290,11 +290,28 @@
         todayKey: todayKey
     };
 
-    function setScreen(screen) {
+    function setScreen(screen, options) {
         state.screen = screen;
         state.error = "";
         render();
-        window.scrollTo(0, 0);
+        if (options && options.smoothScroll) {
+            window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+        } else {
+            window.scrollTo(0, 0);
+        }
+    }
+
+    function canOpenToday() {
+        var session = getSession();
+        if (!session || !findClient(session.email, session.code)) return false;
+        var profile = getProfile();
+        return Boolean(profile && profile.onboarded);
+    }
+
+    function goToTodayFromBrand() {
+        if (!canOpenToday()) return;
+        state.draft = {};
+        setScreen("today", { smoothScroll: true });
     }
 
     function requireAuth() {
@@ -426,6 +443,10 @@
             "</button>";
     }
 
+    function backToTodayButton() {
+        return '<button class="btn secondary" type="button" data-nav="today">Back to Today</button>';
+    }
+
     function renderMorning(profile) {
         var key = todayKey();
         var day = getDay(key);
@@ -444,7 +465,8 @@
                 '<div class="btn-row">' +
                 '<button class="btn" type="button" data-action="morning-yes">Yes</button>' +
                 '<button class="btn secondary" type="button" data-action="morning-not-yet">Not yet</button>' +
-                "</div>";
+                "</div>" +
+                backToTodayButton();
             return;
         }
 
@@ -455,7 +477,8 @@
                 '<div class="card">' +
                 "<p>Set both feet on the ground. Feel the next breath arrive and leave. You do not have to be ready in any particular way. When you are willing to take the next small step, continue.</p>" +
                 "</div>" +
-                '<button class="btn" type="button" data-action="continue-after-pause">Continue</button>';
+                '<button class="btn" type="button" data-action="continue-after-pause">Continue</button>' +
+                backToTodayButton();
             return;
         }
 
@@ -468,7 +491,8 @@
                 '<p class="quote">“' + escapeHtml(quote.text) + "”</p>" +
                 '<p class="quote-meta">' + escapeHtml(quote.author) + " · " + escapeHtml(quote.source) + "</p>" +
                 "</div>" +
-                '<button class="btn" type="button" data-action="after-quote">Continue</button>';
+                '<button class="btn" type="button" data-action="after-quote">Continue</button>' +
+                backToTodayButton();
             return;
         }
 
@@ -484,7 +508,8 @@
                 '<p class="line-label">Where I will place my focus</p>' +
                 '<textarea name="focus" required>' + escapeHtml(state.draft.focus || "") + "</textarea>" +
                 '<button class="btn" type="submit">Continue</button>' +
-                "</form>";
+                "</form>" +
+                backToTodayButton();
             return;
         }
 
@@ -503,7 +528,8 @@
                 '<input id="direction-text" type="text" value="' + escapeHtml(state.draft.directionCustom || "") + '">' +
                 (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
                 '<button class="btn" type="button" data-action="save-direction">Continue</button>' +
-                "</div>";
+                "</div>" +
+                backToTodayButton();
             return;
         }
 
@@ -517,7 +543,8 @@
                 '<label for="move-2">Second move, if you want one</label>' +
                 '<input id="move-2" name="move2" type="text" value="' + escapeHtml(state.draft.move2 || "") + '">' +
                 '<button class="btn" type="submit">Save this morning</button>' +
-                "</form>";
+                "</form>" +
+                backToTodayButton();
         }
     }
 
@@ -531,7 +558,7 @@
             "<p><strong>Focus.</strong> " + escapeHtml(morning.focus) + "</p>" +
             (morning.quote ? '<p class="quote" style="margin-top:14px;">“' + escapeHtml(morning.quote.text) + "”</p>" : "") +
             "</div>" +
-            '<button class="btn secondary" type="button" data-nav="today">Return to today</button>';
+            backToTodayButton();
     }
 
     function renderMidday() {
@@ -554,7 +581,8 @@
             "<p><strong>Moves.</strong> " + escapeHtml(movesSummary(morning.moves)) + "</p>" +
             "</div>" +
             '<button class="btn" type="submit">Save this check</button>' +
-            "</form>";
+            "</form>" +
+            backToTodayButton();
     }
 
     function movesSummary(moves) {
@@ -576,7 +604,8 @@
             '<label for="repeat">What you’d repeat</label>' +
             '<textarea id="repeat" name="repeat" required>' + escapeHtml(state.draft.repeat || "") + "</textarea>" +
             '<button class="btn" type="submit">Save this evening</button>' +
-            "</form>";
+            "</form>" +
+            backToTodayButton();
     }
 
     function morningGoalsLogged(morning) {
@@ -631,7 +660,8 @@
             '<textarea id="sleep-journal" class="sleep-journal" name="journal" placeholder="Reflect on the day — what stayed with you, what you’re grateful for, and what you’re ready to let go of tonight...">' + escapeHtml(journal) + "</textarea>" +
             '<button class="btn" type="submit">Save bedtime reflection</button>' +
             "</div>" +
-            "</form>";
+            "</form>" +
+            backToTodayButton();
     }
 
     function renderHistory() {
@@ -926,6 +956,13 @@
     });
 
     document.addEventListener("click", function (event) {
+        var brand = event.target.closest(".brand");
+        if (brand) {
+            event.preventDefault();
+            goToTodayFromBrand();
+            return;
+        }
+
         var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move]");
         if (!target) return;
 
@@ -1043,7 +1080,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=7", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=8", { scope: "./" }).catch(function () {});
         });
     }
 
