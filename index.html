@@ -244,6 +244,7 @@
 
 html {
     scroll-behavior: smooth;
+    scroll-padding-top: 88px;
 }
 
 body {
@@ -836,9 +837,9 @@ h3 {
 }
 
 .companion-note {
-    margin: 12px 0 0;
+    margin: 12px auto 0;
     color: var(--muted);
-    font-size: 0.92rem;
+    font-size: 0.86rem;
     line-height: 1.5;
 }
 
@@ -1153,6 +1154,10 @@ footer {
 }
 
 @media (max-width: 720px) {
+    html {
+        scroll-padding-top: 210px;
+    }
+
     .nav-container {
         flex-direction: column;
         align-items: center;
@@ -1180,6 +1185,10 @@ footer {
     .companion-button {
         padding: 14px 22px;
         font-size: 0.98rem;
+    }
+
+    .companion-note {
+        font-size: 0.84rem;
     }
 
     section,
@@ -1571,7 +1580,7 @@ Practical Guidance
             Sign Up for Wellness Companion
         </a>
 
-        <p class="companion-note">Standalone monthly access</p>
+        <p class="companion-note">Founding Member rate: $19 CAD/mo for the first 15 members (regular $29/mo) · Cancel anytime.</p>
 
         <p class="companion-member">
             Already a member? <a href="companion/">Sign in to Client Portal&nbsp;→</a>

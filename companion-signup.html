@@ -212,17 +212,74 @@ button:hover {
     background: #0c2744;
 }
 
+button:disabled {
+    opacity: 0.72;
+    cursor: wait;
+}
+
 button:focus-visible,
 .back:focus-visible,
 .brand:focus-visible,
 .nav-brand:focus-visible,
 .nav-links a:focus-visible,
 .form-note a:focus-visible,
+.checkout-links a:focus-visible,
 .member-link a:focus-visible,
 .page-footer a:focus-visible,
 footer a:focus-visible {
     outline: 3px solid #7ec8e3;
     outline-offset: 3px;
+}
+
+.price {
+    margin: 0 0 6px;
+    color: #12345B;
+    font-family: 'Playfair Display', serif;
+    font-weight: 600;
+    font-size: 1.28rem;
+    line-height: 1.35;
+}
+
+.price-note {
+    margin: 0 0 8px;
+    color: #3d5568;
+    font-size: 0.98rem;
+    line-height: 1.55;
+}
+
+.form-status {
+    margin: 14px 0 0;
+    color: #8a2b2b;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.checkout-links {
+    margin: 22px 0 0;
+    padding-top: 18px;
+    border-top: 1px solid rgba(18, 52, 91, 0.12);
+    color: #3d5568;
+    font-size: 0.98rem;
+    line-height: 1.55;
+}
+
+.checkout-links p {
+    margin: 0;
+}
+
+.checkout-links p + p {
+    margin-top: 8px;
+}
+
+.checkout-links a {
+    color: #12345B;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.checkout-links a:hover {
+    color: #0c2744;
 }
 
 .form-note {
@@ -417,11 +474,14 @@ footer .footer-tagline {
 
 <h1>Sign Up for the Altiora Wellness Companion</h1>
 
+<p class="price">Founding Member Rate: $19 CAD / month</p>
+<p class="price-note">(first 15 members · regular $29/mo · cancel anytime)</p>
+
 <p class="intro">
-Request your personal access code for standalone monthly access to the Altiora Companion. We’ll review your request and follow up by email.
+Request your personal access code for standalone monthly access to the Altiora Companion. After you submit, you’ll go straight to secure Stripe checkout.
 </p>
 
-<form action="https://formspree.io/f/meebjaea" method="POST">
+<form id="companion-signup-form" action="https://formspree.io/f/meebjaea" method="POST">
 
 <input type="hidden" name="_redirect" value="https://altiorawellness.ca/thank-you.html">
 <input type="hidden" name="_subject" value="Altiora Wellness Companion — New Sign-Up Request">
@@ -443,17 +503,24 @@ Phone number <span class="optional">(optional)</span>
 <input type="tel" id="phone" name="phone" autocomplete="tel">
 
 <label for="message">
-Brief note / what you're hoping to work on <span class="optional">(optional)</span>
+Brief note <span class="optional">(optional)</span>
 </label>
 <textarea id="message" name="message"></textarea>
 
-<button type="submit">Request Companion Access</button>
+<button type="submit">Pay Now &amp; Request Companion Access</button>
+
+<p class="form-status" id="form-status" hidden></p>
 
 <p class="form-note">
     Your submission is sent privately to Altiora Wellness Consulting via Formspree, solely to follow up on your inquiry — see <a href="privacy.html">Privacy &amp; Scope</a> for full privacy and non-clinical scope details.
 </p>
 
 </form>
+
+<div class="checkout-links">
+    <p><a href="https://buy.stripe.com/28E28rcb18C26vTcNd3Nm00">Or go straight to Stripe checkout →</a></p>
+    <p>Already subscribed? <a href="https://billing.stripe.com/p/login/28E28rcb18C26vTcNd3Nm00" target="_blank" rel="noopener noreferrer">Manage or cancel anytime →</a></p>
+</div>
 
 <p class="member-link">
     Already have an access code? <a href="companion/">Sign in to Client Portal&nbsp;→</a>
@@ -480,6 +547,41 @@ Brief note / what you're hoping to work on <span class="optional">(optional)</sp
     </p>
     <p class="footer-copy">© 2026 Altiora Wellness Consulting</p>
 </footer>
+
+<script>
+(function () {
+    var form = document.getElementById("companion-signup-form");
+    var statusEl = document.getElementById("form-status");
+    if (!form) return;
+
+    form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var button = form.querySelector('button[type="submit"]');
+        if (button) button.disabled = true;
+        if (statusEl) {
+            statusEl.hidden = true;
+            statusEl.textContent = "";
+        }
+
+        fetch("https://formspree.io/f/meebjaea", {
+            method: "POST",
+            body: new FormData(form),
+            headers: { "Accept": "application/json" }
+        }).then(function (response) {
+            if (!response.ok) {
+                throw new Error("Formspree request failed");
+            }
+            window.location.href = "https://buy.stripe.com/28E28rcb18C26vTcNd3Nm00";
+        }).catch(function () {
+            if (button) button.disabled = false;
+            if (statusEl) {
+                statusEl.hidden = false;
+                statusEl.textContent = "We could not send your request. Please try again, or use the Stripe checkout link below.";
+            }
+        });
+    });
+})();
+</script>
 
 </body>
 </html>
