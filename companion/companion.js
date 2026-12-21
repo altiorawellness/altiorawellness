@@ -66,7 +66,8 @@
         var hour = new Date().getHours();
         if (hour < 12) return "morning";
         if (hour < 17) return "midday";
-        return "evening";
+        if (hour < 21) return "evening";
+        return "sleep";
     }
 
     function normalize(value) {
@@ -174,7 +175,8 @@
         return {
             morning: null,
             midday: null,
-            evening: null
+            evening: null,
+            sleep: null
         };
     }
 
@@ -381,6 +383,7 @@
         var morningDone = Boolean(day.morning && day.morning.complete);
         var middayDone = Boolean(day.midday && day.midday.complete);
         var eveningDone = Boolean(day.evening && day.evening.complete);
+        var sleepDone = Boolean(day.sleep && day.sleep.complete);
         var suggested = suggestedFlow();
 
         var movesHtml = "";
@@ -411,6 +414,7 @@
             flowCard("morning", "Morning", morningDone ? "Direction set for today" : "Values, a Stoic line, and today’s direction", morningDone, suggested === "morning") +
             flowCard("midday", "Midday", middayDone ? "Awareness check saved" : "Where did your mind just go?", middayDone, suggested === "midday") +
             flowCard("evening", "Evening", eveningDone ? "Review saved" : "A short look back at the day", eveningDone, suggested === "evening") +
+            flowCard("sleep", "Reflections Before Sleep", sleepDone ? "Bedtime reflection saved" : "Review this morning’s goals and journal before bed", sleepDone, suggested === "sleep") +
             "</div>" +
             movesHtml;
     }
@@ -575,12 +579,67 @@
             "</form>";
     }
 
+    function morningGoalsLogged(morning) {
+        if (!morning) return false;
+        if (morning.direction) return true;
+        return Boolean(morning.moves && morning.moves.length);
+    }
+
+    function captureSleepDraft() {
+        var goalsNote = document.getElementById("sleep-goals-note");
+        var journal = document.getElementById("sleep-journal");
+        if (goalsNote) state.draft.goalsNote = goalsNote.value;
+        if (journal) state.draft.journal = journal.value;
+    }
+
+    function renderSleep() {
+        var key = todayKey();
+        var day = getDay(key);
+        var morning = day.morning || {};
+        var sleep = day.sleep || {};
+        var goalsNote = state.draft.goalsNote != null ? state.draft.goalsNote : (sleep.goalsNote || "");
+        var journal = state.draft.journal != null ? state.draft.journal : (sleep.journal || "");
+        var reviewHtml = "";
+
+        if (morningGoalsLogged(morning)) {
+            reviewHtml =
+                (morning.direction ? "<p><strong>Direction.</strong> " + escapeHtml(morning.direction) + "</p>" : "") +
+                (morning.moves && morning.moves.length
+                    ? '<div class="sleep-moves">' + morning.moves.map(function (move, index) {
+                        return '<label class="move' + (move.done ? " done" : "") + '">' +
+                            '<input type="checkbox" data-move="' + index + '"' + (move.done ? " checked" : "") + ">" +
+                            "<span>" + escapeHtml(move.text) + "</span></label>";
+                    }).join("") + "</div>"
+                    : "");
+        } else {
+            reviewHtml = '<p class="gentle-note">No morning goals were logged today — you can still reflect below.</p>';
+        }
+
+        viewEl.innerHTML =
+            '<p class="kicker">Reflections Before Sleep</p>' +
+            "<h1>Set down the day before you rest.</h1>" +
+            '<form id="sleep-form">' +
+            '<div class="card sleep-section">' +
+            "<h2>Morning Goals &amp; Moves Review</h2>" +
+            reviewHtml +
+            '<label for="sleep-goals-note">How did you show up for your morning goals?</label>' +
+            '<textarea id="sleep-goals-note" name="goalsNote">' + escapeHtml(goalsNote) + "</textarea>" +
+            "</div>" +
+            '<div class="card sleep-section">' +
+            "<h2>Bedtime Journal</h2>" +
+            '<label for="sleep-journal">Journal before sleep</label>' +
+            '<textarea id="sleep-journal" class="sleep-journal" name="journal" placeholder="Reflect on the day — what stayed with you, what you’re grateful for, and what you’re ready to let go of tonight...">' + escapeHtml(journal) + "</textarea>" +
+            '<button class="btn" type="submit">Save bedtime reflection</button>' +
+            "</div>" +
+            "</form>";
+    }
+
     function renderHistory() {
         var days = getDays();
         var keys = Object.keys(days).sort().reverse();
         var items = keys.filter(function (key) {
             var day = days[key];
-            return (day.morning && day.morning.complete) || (day.midday && day.midday.complete) || (day.evening && day.evening.complete);
+            return (day.morning && day.morning.complete) || (day.midday && day.midday.complete) || (day.evening && day.evening.complete) || (day.sleep && day.sleep.complete);
         });
 
         viewEl.innerHTML =
@@ -593,6 +652,7 @@
                 if (day.morning && day.morning.direction) bits.push(day.morning.direction);
                 if (day.morning && day.morning.movesSavedAt) bits.push("Moves saved · " + formatClock(day.morning.movesSavedAt));
                 if (day.evening && day.evening.complete) bits.push("Evening review saved");
+                if (day.sleep && day.sleep.complete) bits.push("Bedtime reflection saved");
                 return '<button class="history-item" type="button" data-history="' + key + '">' +
                     "<strong>" + escapeHtml(formatLongDate(key)) + "</strong>" +
                     "<span>" + escapeHtml(bits.join(" · ") || "Notes saved") + "</span>" +
@@ -605,6 +665,7 @@
         var morning = day.morning || {};
         var midday = day.midday || {};
         var evening = day.evening || {};
+        var sleep = day.sleep || {};
         viewEl.innerHTML =
             '<p class="kicker">Past day</p>' +
             "<h1>" + escapeHtml(formatLongDate(state.historyDate)) + "</h1>" +
@@ -617,6 +678,9 @@
             (morning.quote ? "<p><strong>Quote.</strong> “" + escapeHtml(morning.quote.text) + "” — " + escapeHtml(morning.quote.author) + "</p>" : "") +
             (midday.complete ? "<p><strong>Midday.</strong> " + escapeHtml(midday.mind === "chosen" ? "Chosen" : "Autopilot") + (midday.note ? " — " + escapeHtml(midday.note) : "") + "</p>" : "") +
             (evening.complete ? "<p><strong>Did well.</strong> " + escapeHtml(evening.didWell) + "</p><p><strong>Slipped.</strong> " + escapeHtml(evening.slipped) + "</p><p><strong>Repeat.</strong> " + escapeHtml(evening.repeat) + "</p>" : "") +
+            (sleep.complete ? "<p><strong>Reflections Before Sleep.</strong> Bedtime reflection saved" + (sleep.savedAt ? " · " + escapeHtml(formatClock(sleep.savedAt)) : "") + "</p>" +
+                (sleep.goalsNote ? "<p class=\"history-note\"><strong>Morning goals.</strong> " + escapeHtml(sleep.goalsNote) + "</p>" : "") +
+                (sleep.journal ? "<p class=\"history-note\"><strong>Journal before sleep.</strong> " + escapeHtml(sleep.journal) + "</p>" : "") : "") +
             "</div>" +
             '<button class="btn secondary" type="button" data-nav="history">Back to history</button>';
     }
@@ -664,6 +728,7 @@
         else if (state.screen === "morning") renderMorning(profile);
         else if (state.screen === "midday") renderMidday();
         else if (state.screen === "evening") renderEvening();
+        else if (state.screen === "sleep") renderSleep();
         else if (state.screen === "history") renderHistory();
         else if (state.screen === "history-detail") renderHistoryDetail();
         else if (state.screen === "values") renderValues(profile);
@@ -834,6 +899,29 @@
             saveDay(eveningKey, eveningDay);
             state.draft = {};
             setScreen("today");
+            return;
+        }
+
+        if (form.id === "sleep-form") {
+            event.preventDefault();
+            var sleepKey = todayKey();
+            var sleepDay = getDay(sleepKey);
+            var sleepMoves = form.querySelectorAll("[data-move]");
+            Array.prototype.forEach.call(sleepMoves, function (input) {
+                var index = Number(input.getAttribute("data-move"));
+                if (sleepDay.morning && sleepDay.morning.moves && sleepDay.morning.moves[index]) {
+                    sleepDay.morning.moves[index].done = Boolean(input.checked);
+                }
+            });
+            sleepDay.sleep = {
+                complete: true,
+                savedAt: Date.now(),
+                goalsNote: form.goalsNote.value.trim(),
+                journal: form.journal.value.trim()
+            };
+            saveDay(sleepKey, sleepDay);
+            state.draft = {};
+            setScreen("today");
         }
     });
 
@@ -895,6 +983,13 @@
                 var existing = getDay(todayKey()).morning;
                 state.morningStep = existing && existing.complete ? "greeting" : "greeting";
             }
+            if (flow === "sleep") {
+                var existingSleep = getDay(todayKey()).sleep;
+                if (existingSleep && existingSleep.complete) {
+                    state.draft.goalsNote = existingSleep.goalsNote || "";
+                    state.draft.journal = existingSleep.journal || "";
+                }
+            }
             setScreen(flow);
             return;
         }
@@ -936,6 +1031,7 @@
             return;
         }
         if (!input.matches("[data-move]")) return;
+        if (state.screen === "sleep") captureSleepDraft();
         var key = todayKey();
         var day = getDay(key);
         if (!day.morning || !day.morning.moves) return;
@@ -947,7 +1043,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=6", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=7", { scope: "./" }).catch(function () {});
         });
     }
 
