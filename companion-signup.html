@@ -28,6 +28,10 @@
 <style>
 * { box-sizing: border-box; }
 
+html {
+    scroll-padding-top: 88px;
+}
+
 body {
     font-family: 'Lato', sans-serif;
     font-size: 1.0625rem;
@@ -176,6 +180,7 @@ textarea {
     font-size: 1rem;
     color: #1E2D3D;
     background: #fff;
+    scroll-margin-top: 96px;
 }
 
 textarea {
@@ -346,6 +351,10 @@ footer .footer-tagline {
 }
 
 @media (max-width: 720px) {
+    html {
+        scroll-padding-top: 168px;
+    }
+
     .nav-container {
         flex-direction: column;
         align-items: center;
@@ -354,6 +363,11 @@ footer .footer-tagline {
 
     .nav-links {
         justify-content: center;
+    }
+
+    input,
+    textarea {
+        scroll-margin-top: 176px;
     }
 }
 
