@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Request your personal access code for standalone monthly access to the Altiora Wellness Companion. We review each request and follow up by email.">
+<link rel="canonical" href="https://altiorawellness.ca/companion-signup.html">
+<meta property="og:title" content="Sign Up for the Altiora Wellness Companion | Altiora Wellness Consulting">
+<meta property="og:description" content="Request your personal access code for standalone monthly access to the Altiora Wellness Companion. We review each request and follow up by email.">
+<meta property="og:url" content="https://altiorawellness.ca/companion-signup.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Altiora Wellness Consulting">
+<meta property="og:image" content="https://altiorawellness.ca/altiora-logo.png">
+<meta property="og:image:alt" content="Altiora Wellness Consulting">
+<meta property="og:locale" content="en_CA">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Sign Up for the Altiora Wellness Companion | Altiora Wellness Consulting">
+<meta name="twitter:description" content="Request your personal access code for standalone monthly access to the Altiora Wellness Companion. We review each request and follow up by email.">
+<meta name="twitter:url" content="https://altiorawellness.ca/companion-signup.html">
+<meta name="twitter:image" content="https://altiorawellness.ca/altiora-logo.png">
+<meta name="twitter:image:alt" content="Altiora Wellness Consulting">
+<title>Sign Up for the Altiora Wellness Companion | Altiora Wellness Consulting</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; }
+
+html {
+    scroll-padding-top: 88px;
+}
+
+body {
+    font-family: 'Lato', sans-serif;
+    font-size: 1.0625rem;
+    color: #1E2D3D;
+    line-height: 1.7;
+    background: linear-gradient(180deg, #b9ecff 0%, #e7f6fc 38%, #f7fbfd 100%);
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+img {
+    max-width: 100%;
+    height: auto;
+}
+
+nav {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 1px 0 rgba(18, 52, 91, 0.08);
+}
+
+.nav-container {
+    max-width: 1100px;
+    margin: auto;
+    padding: 14px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 18px;
+}
+
+.nav-brand {
+    text-decoration: none;
+    color: #12345B;
+    font-family: 'Playfair Display', serif;
+    font-weight: 700;
+    font-size: 1.15rem;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+}
+
+.nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px;
+}
+
+.nav-links a {
+    text-decoration: none;
+    color: #12345B;
+    font-weight: 700;
+    font-size: 0.95rem;
+    padding: 8px 14px;
+    border-radius: 999px;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.nav-links a:hover,
+.nav-links a:focus-visible {
+    background: #e7f6fc;
+    color: #12345B;
+}
+
+.nav-links a.nav-portal {
+    background: #12345B;
+    color: #fff;
+    font-weight: 700;
+    padding: 8px 18px;
+    border-radius: 999px;
+}
+
+.nav-links a.nav-portal:hover,
+.nav-links a.nav-portal:focus-visible {
+    background: #0c2744;
+    color: #fff;
+}
+
+.page-main {
+    flex: 1;
+    padding: 28px 16px 48px;
+}
+
+.brand {
+    display: block;
+    width: min(220px, 70%);
+    margin: 0 auto 22px;
+}
+
+.brand img {
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.container {
+    max-width: 760px;
+    margin: auto;
+    background: #fff;
+    padding: 40px 40px 36px;
+    border-radius: 24px;
+    box-shadow: 0 16px 40px rgba(18, 52, 91, 0.1);
+    border: 1px solid rgba(18, 52, 91, 0.06);
+}
+
+h1 {
+    color: #12345B;
+    font-family: 'Playfair Display', serif;
+    font-weight: 600;
+    font-size: clamp(1.8rem, 3vw, 2.15rem);
+    line-height: 1.25;
+    margin: 0 0 12px;
+}
+
+.intro {
+    margin: 0 0 8px;
+    color: #24384a;
+}
+
+label {
+    display: block;
+    margin-top: 18px;
+    font-weight: 700;
+    color: #12345B;
+}
+
+.optional {
+    font-weight: 400;
+    color: #3d5568;
+}
+
+input,
+textarea {
+    width: 100%;
+    padding: 12px 14px;
+    margin-top: 8px;
+    border-radius: 10px;
+    border: 1px solid #cfdbe3;
+    font-family: inherit;
+    font-size: 1rem;
+    color: #1E2D3D;
+    background: #fff;
+    scroll-margin-top: 96px;
+}
+
+textarea {
+    height: 130px;
+    resize: vertical;
+}
+
+input:focus,
+textarea:focus {
+    outline: 3px solid #b7e4f4;
+    border-color: #1a8fb5;
+}
+
+button {
+    margin-top: 26px;
+    background: #12345B;
+    color: #fff;
+    border: none;
+    padding: 14px 30px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 1.02rem;
+    box-shadow: 0 8px 20px rgba(18, 52, 91, 0.16);
+}
+
+button:hover {
+    background: #0c2744;
+}
+
+button:focus-visible,
+.back:focus-visible,
+.brand:focus-visible,
+.nav-brand:focus-visible,
+.nav-links a:focus-visible,
+.form-note a:focus-visible,
+.member-link a:focus-visible,
+.page-footer a:focus-visible,
+footer a:focus-visible {
+    outline: 3px solid #7ec8e3;
+    outline-offset: 3px;
+}
+
+.form-note {
+    margin: 16px 0 0;
+    font-size: 0.95rem;
+    line-height: 1.65;
+    font-weight: 400;
+    color: #3d5568;
+}
+
+.form-note a {
+    color: #12345B;
+    font-weight: 700;
+}
+
+.member-link {
+    margin: 22px 0 0;
+    padding-top: 18px;
+    border-top: 1px solid rgba(18, 52, 91, 0.12);
+    color: #3d5568;
+    font-size: 0.98rem;
+    line-height: 1.55;
+}
+
+.member-link a {
+    color: #12345B;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.member-link a:hover {
+    color: #0c2744;
+}
+
+.back {
+    display: inline-block;
+    margin-top: 22px;
+    color: #12345B;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.back:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+footer {
+    background: #1E2D3D;
+    color: #fff;
+    text-align: center;
+    padding: 28px 24px 26px;
+}
+
+footer p {
+    margin: 0;
+    color: #C7D2D9;
+    font-size: 0.95rem;
+}
+
+footer .footer-brand {
+    color: #fff;
+    font-weight: 700;
+}
+
+footer .footer-tagline {
+    margin-top: 6px;
+}
+
+.footer-contact {
+    margin-top: 14px;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    column-gap: 0.65rem;
+    row-gap: 6px;
+}
+
+.footer-contact a {
+    color: #C7D2D9;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-decoration: none;
+    border-bottom: 1px solid rgba(199, 210, 217, 0.5);
+}
+
+.footer-contact a:hover,
+.footer-contact a:focus-visible {
+    color: #fff;
+    border-bottom-color: #fff;
+}
+
+.footer-contact .contact-sep {
+    color: #C7D2D9;
+    font-weight: 400;
+}
+
+.footer-links {
+    margin-top: 14px;
+}
+
+.footer-links a {
+    color: #C7D2D9;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-decoration: none;
+    border-bottom: 1px solid rgba(199, 210, 217, 0.5);
+}
+
+.footer-links a[href="companion/"] {
+    font-weight: 700;
+}
+
+.footer-links a:hover,
+.footer-links a:focus-visible {
+    color: #fff;
+    border-bottom-color: #fff;
+}
+
+.footer-copy {
+    margin-top: 12px;
+}
+
+@media (max-width: 720px) {
+    html {
+        scroll-padding-top: 168px;
+    }
+
+    .nav-container {
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .nav-links {
+        justify-content: center;
+    }
+
+    input,
+    textarea {
+        scroll-margin-top: 176px;
+    }
+}
+
+@media (max-width: 640px) {
+    .container {
+        padding: 28px 20px 24px;
+    }
+
+    .footer-contact {
+        flex-direction: column;
+        row-gap: 8px;
+    }
+
+    .contact-sep {
+        display: none;
+    }
+
+    button {
+        width: 100%;
+    }
+}
+</style>
+</head>
+<body>
+
+<nav>
+    <div class="nav-container">
+        <a href="index.html" class="nav-brand">Altiora Wellness Consulting</a>
+        <div class="nav-links">
+            <a href="index.html#about">About</a>
+            <a href="index.html#founder">Meet Your Consultant</a>
+            <a href="index.html#services">Services</a>
+            <a href="index.html#who-we-support">Who We Support</a>
+            <a href="index.html#contact">Contact</a>
+            <a class="nav-portal" href="companion/">Client Portal</a>
+        </div>
+    </div>
+</nav>
+
+<main class="page-main">
+
+<a class="brand" href="index.html">
+    <img src="altiora-logo.png" alt="Altiora Wellness Consulting">
+</a>
+
+<div class="container">
+
+<h1>Sign Up for the Altiora Wellness Companion</h1>
+
+<p class="intro">
+Request your personal access code for standalone monthly access to the Altiora Companion. We’ll review your request and follow up by email.
+</p>
+
+<form action="https://formspree.io/f/meebjaea" method="POST">
+
+<input type="hidden" name="_redirect" value="https://altiorawellness.ca/thank-you.html">
+<input type="hidden" name="_subject" value="Altiora Wellness Companion — New Sign-Up Request">
+<input type="hidden" name="request_type" value="Altiora Wellness Companion (Standalone Monthly Access)">
+
+<label for="name">
+Full name
+</label>
+<input type="text" id="name" name="name" required autocomplete="name">
+
+<label for="email">
+Email address
+</label>
+<input type="email" id="email" name="email" required autocomplete="email">
+
+<label for="phone">
+Phone number <span class="optional">(optional)</span>
+</label>
+<input type="tel" id="phone" name="phone" autocomplete="tel">
+
+<label for="message">
+Brief note / what you're hoping to work on <span class="optional">(optional)</span>
+</label>
+<textarea id="message" name="message"></textarea>
+
+<button type="submit">Request Companion Access</button>
+
+<p class="form-note">
+    Your submission is sent privately to Altiora Wellness Consulting via Formspree, solely to follow up on your inquiry — see <a href="privacy.html">Privacy &amp; Scope</a> for full privacy and non-clinical scope details.
+</p>
+
+</form>
+
+<p class="member-link">
+    Already have an access code? <a href="companion/">Sign in to Client Portal&nbsp;→</a>
+</p>
+
+<a class="back" href="index.html">← Return to Altiora</a>
+
+</div>
+
+</main>
+
+<footer>
+    <p class="footer-brand">Altiora Wellness Consulting</p>
+    <p class="footer-tagline">Look Within, Rise Above.</p>
+    <p class="footer-contact">
+        <a href="tel:+17789608119">(778) 960-8119</a>
+        <span class="contact-sep" aria-hidden="true">·</span>
+        <a href="mailto:info@altiorawellness.ca">info@altiorawellness.ca</a>
+    </p>
+    <p class="footer-links">
+        <a href="privacy.html">Privacy &amp; Scope</a>
+        ·
+        <a href="companion/">Client Portal</a>
+    </p>
+    <p class="footer-copy">© 2026 Altiora Wellness Consulting</p>
+</footer>
+
+</body>
+</html>
