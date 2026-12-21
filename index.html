@@ -836,7 +836,8 @@ h3 {
 }
 
 .companion-note {
-    margin: 12px 0 0;
+    margin: 12px auto 0;
+    max-width: 560px;
     color: var(--muted);
     font-size: 0.92rem;
     line-height: 1.5;
@@ -849,6 +850,14 @@ h3 {
     color: var(--muted);
     font-size: 0.98rem;
     line-height: 1.55;
+}
+
+.companion-member p {
+    margin: 0;
+}
+
+.companion-member p + p {
+    margin-top: 8px;
 }
 
 .companion-member a {
@@ -1180,6 +1189,10 @@ footer {
     .companion-button {
         padding: 14px 22px;
         font-size: 0.98rem;
+    }
+
+    .companion-note {
+        font-size: 0.88rem;
     }
 
     section,
@@ -1567,15 +1580,16 @@ Practical Guidance
             A private, phone-ready daily practice to anchor your mornings in your core values, reset at midday, and review your evening.
         </p>
 
-        <a class="button companion-button" href="companion-signup.html">
-            Sign Up for Wellness Companion
+        <a class="button companion-button" href="https://buy.stripe.com/28E28rcb18C26vTcNd3Nm00" target="_blank" rel="noopener noreferrer">
+            Pay &amp; Subscribe — $19/mo
         </a>
 
-        <p class="companion-note">Standalone monthly access</p>
+        <p class="companion-note">Founding Member rate ($19 CAD/mo for the first 15 members · regular $29/mo) · Cancel anytime.</p>
 
-        <p class="companion-member">
-            Already a member? <a href="companion/">Sign in to Client Portal&nbsp;→</a>
-        </p>
+        <div class="companion-member">
+            <p>Questions first? <a href="companion-signup.html">Sign-up request form</a></p>
+            <p>Already a member? <a href="companion/">Sign in to Client Portal&nbsp;→</a></p>
+        </div>
 
     </div>
 

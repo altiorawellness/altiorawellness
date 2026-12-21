@@ -213,6 +213,7 @@ button:hover {
 }
 
 button:focus-visible,
+.pay-button:focus-visible,
 .back:focus-visible,
 .brand:focus-visible,
 .nav-brand:focus-visible,
@@ -223,6 +224,61 @@ button:focus-visible,
 footer a:focus-visible {
     outline: 3px solid #7ec8e3;
     outline-offset: 3px;
+}
+
+.pay-card {
+    margin: 22px 0 8px;
+    padding: 24px 24px 22px;
+    background: #f4fafc;
+    border: 1px solid #d9eaf4;
+    border-radius: 18px;
+    box-shadow: 0 10px 24px rgba(18, 52, 91, 0.06);
+}
+
+.pay-card h2 {
+    margin: 0 0 10px;
+    color: #12345B;
+    font-family: 'Playfair Display', serif;
+    font-weight: 600;
+    font-size: 1.45rem;
+    line-height: 1.3;
+}
+
+.pay-card p {
+    margin: 0;
+    color: #24384a;
+    font-size: 1rem;
+    line-height: 1.65;
+}
+
+.pay-button {
+    display: inline-block;
+    margin-top: 18px;
+    background: #12345B;
+    color: #fff;
+    text-decoration: none;
+    padding: 14px 30px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 1.02rem;
+    line-height: 1.3;
+    box-shadow: 0 8px 20px rgba(18, 52, 91, 0.16);
+}
+
+.pay-button:hover {
+    background: #0c2744;
+    color: #fff;
+}
+
+.form-divider {
+    margin: 28px 0 4px;
+    padding-top: 22px;
+    border-top: 1px solid rgba(18, 52, 91, 0.12);
+    color: #12345B;
+    font-family: 'Playfair Display', serif;
+    font-weight: 600;
+    font-size: 1.2rem;
+    line-height: 1.35;
 }
 
 .form-note {
@@ -385,8 +441,14 @@ footer .footer-tagline {
         display: none;
     }
 
-    button {
+    button,
+    .pay-button {
         width: 100%;
+        text-align: center;
+    }
+
+    .pay-card {
+        padding: 20px 16px 18px;
     }
 }
 </style>
@@ -420,6 +482,14 @@ footer .footer-tagline {
 <p class="intro">
 Request your personal access code for standalone monthly access to the Altiora Companion. We’ll review your request and follow up by email.
 </p>
+
+<div class="pay-card">
+    <h2>Ready to Start? Pay Here</h2>
+    <p>Founding Member rate: $19 CAD/month (locked in for the first 15 members, regular $29/mo). Secure checkout via Stripe with Apple Pay, Google Pay, or card — cancel anytime. Once you subscribe, we’ll email your personal access code.</p>
+    <a class="pay-button" href="https://buy.stripe.com/28E28rcb18C26vTcNd3Nm00" target="_blank" rel="noopener noreferrer">Pay &amp; Subscribe — $19/mo</a>
+</div>
+
+<h2 class="form-divider">Or request access / ask a question first</h2>
 
 <form action="https://formspree.io/f/meebjaea" method="POST">
 
