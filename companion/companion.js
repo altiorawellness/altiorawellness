@@ -24,8 +24,11 @@
         selectedValues: [],
         error: "",
         historyDate: null,
-        draft: {}
+        draft: {},
+        movesSaveFlash: false
     };
+
+    var movesSaveFlashTimer = null;
 
     function todayKey(date) {
         var d = date || new Date();
@@ -49,6 +52,13 @@
         if (hour < 12) return "Good morning";
         if (hour < 17) return "Good afternoon";
         return "Good evening";
+    }
+
+    function formatClock(ts) {
+        return new Date(ts).toLocaleTimeString("en-US", {
+            hour: "numeric",
+            minute: "2-digit"
+        });
     }
 
     function suggestedFlow() {
@@ -345,6 +355,8 @@
 
         var movesHtml = "";
         if (day.morning && day.morning.moves && day.morning.moves.length) {
+            var savedAt = day.morning.movesSavedAt;
+            var saveLabel = state.movesSaveFlash ? "Saved ✓" : "Save Today's Moves";
             movesHtml =
                 '<div class="card">' +
                 "<h2>Today’s moves</h2>" +
@@ -353,6 +365,8 @@
                         '<input type="checkbox" data-move="' + index + '"' + (move.done ? " checked" : "") + ">" +
                         "<span>" + escapeHtml(move.text) + "</span></label>";
                 }).join("") +
+                '<button class="btn' + (state.movesSaveFlash ? " saved" : "") + '" type="button" data-action="save-moves">' + saveLabel + "</button>" +
+                (savedAt ? '<p class="save-status" role="status">Saved to History · ' + escapeHtml(formatClock(savedAt)) + "</p>" : "") +
                 "</div>";
         }
 
@@ -547,6 +561,7 @@
                 var day = days[key];
                 var bits = [];
                 if (day.morning && day.morning.direction) bits.push(day.morning.direction);
+                if (day.morning && day.morning.movesSavedAt) bits.push("Moves saved · " + formatClock(day.morning.movesSavedAt));
                 if (day.evening && day.evening.complete) bits.push("Evening review saved");
                 return '<button class="history-item" type="button" data-history="' + key + '">' +
                     "<strong>" + escapeHtml(formatLongDate(key)) + "</strong>" +
@@ -568,7 +583,7 @@
             (morning.control ? "<p><strong>Within my control.</strong> " + escapeHtml(morning.control) + "</p>" : "") +
             (morning.release ? "<p><strong>To release.</strong> " + escapeHtml(morning.release) + "</p>" : "") +
             (morning.focus ? "<p><strong>Focus.</strong> " + escapeHtml(morning.focus) + "</p>" : "") +
-            (morning.moves ? "<p><strong>Moves.</strong> " + escapeHtml(movesSummary(morning.moves)) + "</p>" : "") +
+            (morning.moves ? "<p><strong>Moves.</strong> " + escapeHtml(movesSummary(morning.moves)) + (morning.movesSavedAt ? " · Saved " + escapeHtml(formatClock(morning.movesSavedAt)) : "") + "</p>" : "") +
             (morning.quote ? "<p><strong>Quote.</strong> “" + escapeHtml(morning.quote.text) + "” — " + escapeHtml(morning.quote.author) + "</p>" : "") +
             (midday.complete ? "<p><strong>Midday.</strong> " + escapeHtml(midday.mind === "chosen" ? "Chosen" : "Autopilot") + (midday.note ? " — " + escapeHtml(midday.note) : "") + "</p>" : "") +
             (evening.complete ? "<p><strong>Did well.</strong> " + escapeHtml(evening.didWell) + "</p><p><strong>Slipped.</strong> " + escapeHtml(evening.slipped) + "</p><p><strong>Repeat.</strong> " + escapeHtml(evening.repeat) + "</p>" : "") +
@@ -653,6 +668,31 @@
         saveProfile(profile);
         state.selectedValues = [];
         setScreen("today");
+    }
+
+    function saveTodayMoves() {
+        var key = todayKey();
+        var day = getDay(key);
+        if (!day.morning || !day.morning.moves || !day.morning.moves.length) return;
+
+        var inputs = viewEl.querySelectorAll("[data-move]");
+        Array.prototype.forEach.call(inputs, function (input) {
+            var index = Number(input.getAttribute("data-move"));
+            if (day.morning.moves[index]) {
+                day.morning.moves[index].done = Boolean(input.checked);
+            }
+        });
+
+        day.morning.movesSavedAt = Date.now();
+        saveDay(key, day);
+        state.movesSaveFlash = true;
+        render();
+
+        window.clearTimeout(movesSaveFlashTimer);
+        movesSaveFlashTimer = window.setTimeout(function () {
+            state.movesSaveFlash = false;
+            if (state.screen === "today") render();
+        }, 1800);
     }
 
     document.addEventListener("submit", function (event) {
@@ -779,6 +819,8 @@
                 render();
             } else if (action === "save-values") {
                 saveValues();
+            } else if (action === "save-moves") {
+                saveTodayMoves();
             } else if (action === "morning-yes") {
                 var profile = getProfile();
                 state.draft.ready = "yes";
@@ -863,7 +905,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=2", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=3", { scope: "./" }).catch(function () {});
         });
     }
 

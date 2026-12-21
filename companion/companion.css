@@ -204,6 +204,10 @@ button:focus-visible,
     background: #0c2744;
 }
 
+.btn.saved {
+    background: #0c2744;
+}
+
 .btn.secondary {
     background: transparent;
     color: var(--navy);
@@ -331,8 +335,16 @@ button:focus-visible,
     border-bottom: 1px solid var(--line);
 }
 
-.move:last-child {
+.move:last-of-type {
     border-bottom: none;
+}
+
+.save-status {
+    color: var(--navy);
+    font-weight: 700;
+    font-size: 0.92rem;
+    text-align: center;
+    margin-top: 10px;
 }
 
 .move input {
