@@ -734,7 +734,8 @@
             '<p class="hint">' + state.selectedValues.length + " selected</p>" +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<button class="btn" type="button" data-action="save-values">Save values</button>' +
-            "</div>";
+            "</div>" +
+            '<p class="manage-sub"><a href="https://billing.stripe.com/p/login/28E28rcb18C26vTcNd3Nm00" target="_blank" rel="noopener noreferrer">Manage Subscription</a></p>';
     }
 
     function render() {
@@ -1080,7 +1081,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=8", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=9", { scope: "./" }).catch(function () {});
         });
     }
 

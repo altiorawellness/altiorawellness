@@ -219,6 +219,7 @@ button:focus-visible,
 .nav-brand:focus-visible,
 .nav-links a:focus-visible,
 .form-note a:focus-visible,
+.pay-manage a:focus-visible,
 .member-link a:focus-visible,
 .page-footer a:focus-visible,
 footer a:focus-visible {
@@ -268,6 +269,24 @@ footer a:focus-visible {
 .pay-button:hover {
     background: #0c2744;
     color: #fff;
+}
+
+.pay-manage {
+    margin: 14px 0 0;
+    color: #3d5568;
+    font-size: 0.95rem;
+    line-height: 1.55;
+}
+
+.pay-manage a {
+    color: #12345B;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.pay-manage a:hover {
+    color: #0c2744;
 }
 
 .form-divider {
@@ -487,6 +506,7 @@ Request your personal access code for standalone monthly access to the Altiora C
     <h2>Ready to Start? Pay Here</h2>
     <p>Founding Member rate: $19 CAD/month (locked in for the first 15 members, regular $29/mo). Secure checkout via Stripe with Apple Pay, Google Pay, or card — cancel anytime. Once you subscribe, we’ll email your personal access code.</p>
     <a class="pay-button" href="https://buy.stripe.com/28E28rcb18C26vTcNd3Nm00" target="_blank" rel="noopener noreferrer">Pay &amp; Subscribe — $19/mo</a>
+    <p class="pay-manage">Already subscribed? <a href="https://billing.stripe.com/p/login/28E28rcb18C26vTcNd3Nm00" target="_blank" rel="noopener noreferrer">Manage or cancel anytime&nbsp;→</a></p>
 </div>
 
 <h2 class="form-divider">Or request access / ask a question first</h2>
