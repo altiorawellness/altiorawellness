@@ -782,6 +782,92 @@ h3 {
     margin: 0 auto;
 }
 
+#companion {
+    max-width: none;
+    width: 100%;
+    padding: 56px 24px;
+    background: linear-gradient(180deg, #ffffff 0%, #f4fafc 48%, #ffffff 100%);
+    text-align: center;
+}
+
+.companion-card {
+    max-width: 680px;
+    margin: 0 auto;
+    background: #fff;
+    border: 1px solid #d9eaf4;
+    border-radius: 22px;
+    padding: 40px 44px 34px;
+    box-shadow: 0 14px 36px rgba(18, 52, 91, 0.08);
+}
+
+.companion-kicker {
+    display: inline-block;
+    margin: 0 0 14px;
+    padding: 6px 12px;
+    border: 1px solid #d9eaf4;
+    border-radius: 999px;
+    background: var(--sky);
+    color: var(--navy);
+    font-family: 'Lato', sans-serif;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    line-height: 1.2;
+}
+
+#companion h2 {
+    margin: 0 auto 12px;
+    color: var(--navy);
+    font-family: 'Playfair Display', serif;
+}
+
+.companion-copy {
+    max-width: 520px;
+    margin: 0 auto;
+    color: var(--ink);
+    font-family: 'Lato', sans-serif;
+    font-size: 1.05rem;
+    line-height: 1.65;
+}
+
+.companion-button {
+    margin-top: 24px;
+    max-width: 100%;
+}
+
+.companion-note {
+    margin: 12px 0 0;
+    color: var(--muted);
+    font-size: 0.92rem;
+    line-height: 1.5;
+}
+
+.companion-member {
+    margin: 22px 0 0;
+    padding-top: 18px;
+    border-top: 1px solid rgba(18, 52, 91, 0.12);
+    color: var(--muted);
+    font-size: 0.98rem;
+    line-height: 1.55;
+}
+
+.companion-member a {
+    color: var(--navy);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.companion-member a:hover,
+.companion-member a:focus-visible {
+    color: #0c2744;
+}
+
+.companion-member a:focus-visible {
+    outline: 3px solid #7ec8e3;
+    outline-offset: 3px;
+}
+
 .service-badges {
     display: flex;
     justify-content: center;
@@ -1085,14 +1171,21 @@ footer {
     }
 
     .founder-card,
-    .endorsement-card {
+    .endorsement-card,
+    .companion-card {
         padding: 32px 22px;
+    }
+
+    .companion-button {
+        padding: 14px 22px;
+        font-size: 0.98rem;
     }
 
     section,
     .hero,
     #founder,
     #services,
+    #companion,
     #testimonial,
     .contact {
         padding-left: 18px;
@@ -1458,6 +1551,32 @@ Practical Guidance
 </div>
 
 </div>
+
+</section>
+
+<section id="companion" class="band fade-section">
+
+    <div class="companion-card">
+
+        <p class="companion-kicker">ALTIORA COMPANION</p>
+
+        <h2>Stay Grounded Between Sessions</h2>
+
+        <p class="companion-copy">
+            A private, phone-ready daily practice to anchor your mornings in your core values, reset at midday, and review your evening.
+        </p>
+
+        <a class="button companion-button" href="intake.html">
+            Request Monthly Companion Access
+        </a>
+
+        <p class="companion-note">Standalone monthly access</p>
+
+        <p class="companion-member">
+            Already a member? <a href="companion/">Sign in to Client Portal →</a>
+        </p>
+
+    </div>
 
 </section>
 
