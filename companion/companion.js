@@ -2,6 +2,7 @@
     "use strict";
 
     var SESSION_KEY = "altiora.companion.session";
+    var REMEMBER_KEY = "altiora_companion_remembered_v1";
     var DIRECTIONS = [
         "Calm & Steady",
         "Focused & Disciplined",
@@ -107,6 +108,28 @@
 
     function clearSession() {
         localStorage.removeItem(SESSION_KEY);
+    }
+
+    function getRememberedCredentials() {
+        var remembered = readJson(REMEMBER_KEY, null);
+        if (!remembered || typeof remembered !== "object") return null;
+        var name = String(remembered.name || "").trim();
+        var email = String(remembered.email || "").trim();
+        var code = String(remembered.code || "").trim();
+        if (!name && !email && !code) return null;
+        return { name: name, email: email, code: code };
+    }
+
+    function saveRememberedCredentials(credentials) {
+        writeJson(REMEMBER_KEY, {
+            name: String(credentials.name || "").trim(),
+            email: String(credentials.email || "").trim(),
+            code: String(credentials.code || "").trim()
+        });
+    }
+
+    function clearRememberedCredentials() {
+        localStorage.removeItem(REMEMBER_KEY);
     }
 
     function profileKey(email) {
@@ -308,17 +331,24 @@
 
     function renderGate() {
         var draft = state.draft || {};
+        var remembered = getRememberedCredentials();
+        var hasDraft = Boolean(draft.name || draft.email || draft.code || typeof draft.rememberMe === "boolean");
+        var name = hasDraft ? (draft.name || "") : (remembered ? remembered.name : "");
+        var email = hasDraft ? (draft.email || "") : (remembered ? remembered.email : "");
+        var code = hasDraft ? (draft.code || "") : (remembered ? remembered.code : "");
+        var rememberChecked = typeof draft.rememberMe === "boolean" ? draft.rememberMe : true;
         viewEl.innerHTML =
             '<p class="kicker">Client portal</p>' +
             "<h1>Welcome back.</h1>" +
             '<p class="lead">This companion is for active Altiora Wellness coaching clients. Enter the name, email, and access code Ben shared with you.</p>' +
             '<form class="card" id="gate-form">' +
             '<label for="name">Name</label>' +
-            '<input id="name" name="name" type="text" autocomplete="name" required value="' + escapeHtml(draft.name || "") + '">' +
+            '<input id="name" name="name" type="text" autocomplete="name" required value="' + escapeHtml(name) + '">' +
             '<label for="email">Email</label>' +
-            '<input id="email" name="email" type="email" autocomplete="email" required value="' + escapeHtml(draft.email || "") + '">' +
+            '<input id="email" name="email" type="email" autocomplete="email" required value="' + escapeHtml(email) + '">' +
             '<label for="code">Access code</label>' +
-            '<input id="code" name="code" type="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" required value="' + escapeHtml(draft.code || "") + '">' +
+            '<input id="code" name="code" type="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" required value="' + escapeHtml(code) + '">' +
+            '<label class="remember-row"><input type="checkbox" id="remember-me" name="rememberMe"' + (rememberChecked ? " checked" : "") + "> Remember me on this device</label>" +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<button class="btn" type="submit">Enter</button>' +
             '<p class="hint">Your reflections stay on this device. They are not sent to a server.</p>' +
@@ -702,12 +732,18 @@
             var name = form.name.value.trim();
             var email = form.email.value.trim();
             var code = form.code.value.trim();
+            var rememberMe = Boolean(form.rememberMe && form.rememberMe.checked);
             var client = findClient(email, code);
             if (!client) {
-                state.draft = { name: name, email: email, code: code };
+                state.draft = { name: name, email: email, code: code, rememberMe: rememberMe };
                 state.error = "Those details do not match an active client invite. Check with Ben if you need a new code.";
                 render();
                 return;
+            }
+            if (rememberMe) {
+                saveRememberedCredentials({ name: name, email: email, code: code });
+            } else {
+                clearRememberedCredentials();
             }
             setSession({
                 name: name || client.name,
@@ -893,6 +929,12 @@
 
     document.addEventListener("change", function (event) {
         var input = event.target;
+        if (input.id === "remember-me") {
+            if (!input.checked) {
+                clearRememberedCredentials();
+            }
+            return;
+        }
         if (!input.matches("[data-move]")) return;
         var key = todayKey();
         var day = getDay(key);
@@ -905,7 +947,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=5", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=6", { scope: "./" }).catch(function () {});
         });
     }
 
