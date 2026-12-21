@@ -62,6 +62,15 @@ button, input, textarea {
     gap: 10px;
     text-decoration: none;
     color: var(--navy);
+    cursor: pointer;
+}
+
+.brand:hover {
+    opacity: 0.78;
+}
+
+.brand:active {
+    opacity: 0.62;
 }
 
 .brand img {

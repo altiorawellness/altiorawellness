@@ -290,11 +290,28 @@
         todayKey: todayKey
     };
 
-    function setScreen(screen) {
+    function setScreen(screen, options) {
         state.screen = screen;
         state.error = "";
         render();
-        window.scrollTo(0, 0);
+        if (options && options.smoothScroll) {
+            window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+        } else {
+            window.scrollTo(0, 0);
+        }
+    }
+
+    function canOpenToday() {
+        var session = getSession();
+        if (!session || !findClient(session.email, session.code)) return false;
+        var profile = getProfile();
+        return Boolean(profile && profile.onboarded);
+    }
+
+    function goToTodayFromBrand() {
+        if (!canOpenToday()) return;
+        state.draft = {};
+        setScreen("today", { smoothScroll: true });
     }
 
     function requireAuth() {
@@ -926,6 +943,13 @@
     });
 
     document.addEventListener("click", function (event) {
+        var brand = event.target.closest(".brand");
+        if (brand) {
+            event.preventDefault();
+            goToTodayFromBrand();
+            return;
+        }
+
         var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move]");
         if (!target) return;
 
@@ -1043,7 +1067,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=7", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=8", { scope: "./" }).catch(function () {});
         });
     }
 
