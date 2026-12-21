@@ -146,6 +146,10 @@ h2 {
     margin-top: 14px;
 }
 
+.stack + .card {
+    margin-top: 14px;
+}
+
 label {
     display: block;
     font-weight: 700;
@@ -445,6 +449,31 @@ button:focus-visible,
 
 .history-detail p + p {
     margin-top: 10px;
+}
+
+.history-note {
+    white-space: pre-wrap;
+}
+
+.sleep-section h2 {
+    margin-bottom: 12px;
+}
+
+.sleep-section p + p,
+.sleep-section p + .sleep-moves {
+    margin-top: 10px;
+}
+
+.sleep-moves {
+    margin-top: 8px;
+}
+
+.gentle-note {
+    color: var(--muted);
+}
+
+textarea.sleep-journal {
+    min-height: 220px;
 }
 
 .bottom-nav {
