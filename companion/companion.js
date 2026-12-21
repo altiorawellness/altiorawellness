@@ -113,11 +113,48 @@
             startedAt: null,
             complete: false
         },
-        resetGrounding: ""
+        resetGrounding: "",
+        goalLevel: "monthly",
+        goalEditId: null,
+        goalDraft: { text: "", targetDate: "" },
+        calYear: null,
+        calMonth: null,
+        selectedDate: null,
+        planEditId: null,
+        planDraft: { title: "", time: "", note: "" },
+        listenId: null,
+        copyFlash: false
     };
 
     var movesSaveFlashTimer = null;
     var resetTimerInterval = null;
+    var copyFlashTimer = null;
+    var GOAL_LEVELS = ["daily", "monthly", "yearly", "lifetime"];
+    var GOAL_STARTERS = {
+        daily: [
+            "One small promise I can keep today",
+            "Where I will place my attention",
+            "One way to be present with someone"
+        ],
+        monthly: [
+            "What would make this month feel well-lived?",
+            "One relationship to tend this month",
+            "One habit worth practising"
+        ],
+        yearly: [
+            "What do I want this year to stand for?",
+            "A skill or practice to grow",
+            "A place or experience to meet with presence"
+        ],
+        lifetime: [
+            "What do I want my life to stand for?",
+            "How do I want to love the people closest to me?",
+            "What work feels worth a lifetime?"
+        ]
+    };
+    var WEEKLY_QUESTION = "What's one pattern from this week you want to carry forward—or shift—next week?";
+    var BREATH_CUE = "Set both feet on the ground. Inhale for 4, hold for 4, exhale for 6. Let the next breath arrive and leave. Nothing needs to be solved in this minute.";
+    var GROUNDING_CUE = "If the minute is complete, choose one small grounding move: drink a glass of water, step outside for two minutes, or text someone steady.";
 
     function todayKey(date) {
         var d = date || new Date();
@@ -244,6 +281,14 @@
         return "altiora.companion.drafts." + normalize(email);
     }
 
+    function goalsKey(email) {
+        return "altiora.companion.goals." + normalize(email);
+    }
+
+    function plansKey(email) {
+        return "altiora.companion.plans." + normalize(email);
+    }
+
     function getProfile() {
         var session = getSession();
         if (!session) return null;
@@ -316,6 +361,63 @@
         if (!session) return;
         store.date = todayKey();
         writeJson(draftsKey(session.email), store);
+    }
+
+    function emptyGoals() {
+        return { daily: [], monthly: [], yearly: [], lifetime: [] };
+    }
+
+    function getGoals() {
+        var session = getSession();
+        if (!session) return emptyGoals();
+        var stored = readJson(goalsKey(session.email), emptyGoals());
+        var goals = emptyGoals();
+        GOAL_LEVELS.forEach(function (level) {
+            goals[level] = Array.isArray(stored[level]) ? stored[level] : [];
+        });
+        return goals;
+    }
+
+    function saveGoals(goals) {
+        var session = getSession();
+        if (!session) return;
+        writeJson(goalsKey(session.email), goals);
+    }
+
+    function getPlans() {
+        var session = getSession();
+        if (!session) return [];
+        var stored = readJson(plansKey(session.email), []);
+        return Array.isArray(stored) ? stored : [];
+    }
+
+    function savePlans(plans) {
+        var session = getSession();
+        if (!session) return;
+        writeJson(plansKey(session.email), plans);
+    }
+
+    function newId(prefix) {
+        return prefix + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    }
+
+    function activeMonthlyFocus() {
+        var monthly = getGoals().monthly.filter(function (goal) {
+            return goal && goal.text && !goal.done;
+        });
+        if (!monthly.length) return null;
+        var today = todayKey();
+        var dated = monthly.filter(function (goal) {
+            return goal.targetDate === today;
+        });
+        return dated[0] || monthly[0];
+    }
+
+    function monthlyFocusHtml() {
+        var focus = activeMonthlyFocus();
+        if (!focus) return "";
+        return '<button class="monthly-focus" type="button" data-action="open-monthly-focus">Monthly focus: <span>' +
+            escapeHtml(focus.text) + "</span></button>";
     }
 
     function persistFlowDraft(flow, payload) {
@@ -422,6 +524,7 @@
         if (state.screen === "reset" && screen !== "reset") {
             stopResetTimer(false);
         }
+        stopSpeech();
         state.screen = screen;
         state.error = "";
         render();
@@ -490,11 +593,13 @@
     }
 
     function renderNav(session, profile) {
-        var show = Boolean(session && profile && profile.onboarded && ["today", "history", "values", "history-detail", "reset"].indexOf(state.screen) !== -1);
+        var show = Boolean(session && profile && profile.onboarded && ["today", "goals", "history", "values", "history-detail", "history-weekly", "reset"].indexOf(state.screen) !== -1);
         navEl.classList.toggle("visible", show);
         Array.prototype.forEach.call(navEl.querySelectorAll(".nav-item"), function (btn) {
             var target = btn.getAttribute("data-nav");
-            var active = state.screen === target || (state.screen === "history-detail" && target === "history") || (state.screen === "reset" && target === "today");
+            var active = state.screen === target ||
+                ((state.screen === "history-detail" || state.screen === "history-weekly") && target === "history") ||
+                (state.screen === "reset" && target === "today");
             btn.classList.toggle("active", active);
         });
     }
@@ -576,6 +681,495 @@
         return "You showed up " + count + " of the last 7 days.";
     }
 
+    function speechSupported() {
+        return typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance === "function";
+    }
+
+    function stopSpeech() {
+        state.listenId = null;
+        if (speechSupported()) {
+            try {
+                window.speechSynthesis.cancel();
+            } catch (err) {}
+        }
+    }
+
+    function listenButton(id, text) {
+        if (!speechSupported() || !String(text || "").trim()) return "";
+        var speaking = state.listenId === id;
+        return '<button class="listen-btn' + (speaking ? " speaking" : "") + '" type="button" data-listen="' +
+            escapeHtml(id) + '" data-listen-text="' + escapeHtml(text) + '" aria-pressed="' + (speaking ? "true" : "false") + '">' +
+            (speaking ? "Stop" : "Listen") + "</button>";
+    }
+
+    function listenHeading(tag, text, listenId, listenText) {
+        var spoken = listenText || text;
+        return '<div class="listen-row"><' + tag + ">" + text + "</" + tag + ">" + listenButton(listenId, spoken) + "</div>";
+    }
+
+    function speakOrStop(id, text) {
+        if (!speechSupported()) return;
+        captureVisibleDraft();
+        if (state.listenId === id) {
+            stopSpeech();
+            render();
+            return;
+        }
+        stopSpeech();
+        var utterance = new window.SpeechSynthesisUtterance(String(text || ""));
+        utterance.rate = 0.92;
+        utterance.pitch = 1;
+        utterance.onend = function () {
+            if (state.listenId === id) {
+                state.listenId = null;
+                render();
+            }
+        };
+        utterance.onerror = function () {
+            if (state.listenId === id) {
+                state.listenId = null;
+                render();
+            }
+        };
+        state.listenId = id;
+        window.speechSynthesis.speak(utterance);
+        render();
+    }
+
+    function lastSevenKeys() {
+        var key = todayKey();
+        var keys = [];
+        for (var i = 6; i >= 0; i -= 1) {
+            keys.push(shiftDateKey(key, -i));
+        }
+        return keys;
+    }
+
+    function mostFrequent(values) {
+        var counts = {};
+        var best = "";
+        var bestCount = 0;
+        values.forEach(function (value) {
+            var key = String(value || "").trim();
+            if (!key) return;
+            counts[key] = (counts[key] || 0) + 1;
+            if (counts[key] > bestCount) {
+                best = key;
+                bestCount = counts[key];
+            }
+        });
+        return best;
+    }
+
+    function averageRounded(values) {
+        if (!values.length) return null;
+        var sum = values.reduce(function (total, value) {
+            return total + Number(value);
+        }, 0);
+        return Math.round(sum / values.length);
+    }
+
+    function buildWeeklySummary() {
+        var days = getDays();
+        var keys = lastSevenKeys();
+        var shown = 0;
+        var directions = [];
+        var planned = 0;
+        var completed = 0;
+        var moods = [];
+        var energies = [];
+
+        keys.forEach(function (key) {
+            var day = days[key];
+            if (dayHasCheckIn(day)) shown += 1;
+            if (day && day.morning && day.morning.direction) directions.push(day.morning.direction);
+            if (day && day.morning && day.morning.moves) {
+                day.morning.moves.forEach(function (move) {
+                    planned += 1;
+                    if (move.done) completed += 1;
+                });
+            }
+            [day && day.morning, day && day.evening].forEach(function (entry) {
+                if (!entry) return;
+                if (entry.mood) moods.push(Number(entry.mood));
+                if (entry.energy) energies.push(Number(entry.energy));
+            });
+        });
+
+        var direction = mostFrequent(directions);
+        var moodAvg = averageRounded(moods);
+        var energyAvg = averageRounded(energies);
+        var moodPattern = "";
+        if (moodAvg || energyAvg) {
+            var bits = [];
+            if (moodAvg) bits.push("Mood tended toward " + levelLabel(MOOD_LEVELS, moodAvg));
+            if (energyAvg) bits.push("energy toward " + levelLabel(ENERGY_LEVELS, energyAvg));
+            moodPattern = bits.join("; ") + ".";
+        }
+
+        return {
+            from: keys[0],
+            to: keys[keys.length - 1],
+            shown: shown,
+            direction: direction,
+            planned: planned,
+            completed: completed,
+            moodPattern: moodPattern
+        };
+    }
+
+    function weeklySummaryPlainText(summary) {
+        var lines = [
+            "Altiora Companion — Weekly Summary",
+            formatLongDate(summary.from) + " – " + formatLongDate(summary.to),
+            "",
+            "Days shown up: " + summary.shown + " of 7 days",
+            "Most frequent morning direction: " + (summary.direction || "Not logged this week"),
+            "Moves completed: " + summary.completed + " of " + summary.planned + " planned"
+        ];
+        if (summary.moodPattern) {
+            lines.push("Mood & Energy: " + summary.moodPattern);
+        }
+        lines.push("");
+        lines.push("For the week ahead:");
+        lines.push(WEEKLY_QUESTION);
+        lines.push("");
+        lines.push("Want to talk through your week with Ben?");
+        lines.push("https://altiorawellness.ca/intake.html");
+        return lines.join("\n");
+    }
+
+    function weeklySummaryBodyHtml(summary) {
+        return '<div class="weekly-stats">' +
+            "<p><strong>Days shown up.</strong> " + summary.shown + " of 7 days</p>" +
+            "<p><strong>Most frequent morning direction.</strong> " + escapeHtml(summary.direction || "Not logged this week") + "</p>" +
+            "<p><strong>Moves completed.</strong> " + summary.completed + " of " + summary.planned + " planned</p>" +
+            (summary.moodPattern ? "<p><strong>Mood &amp; Energy.</strong> " + escapeHtml(summary.moodPattern) + "</p>" : "") +
+            "</div>" +
+            '<p class="weekly-question">' + escapeHtml(WEEKLY_QUESTION) + "</p>";
+    }
+
+    function coachingInviteHtml() {
+        return '<p class="coaching-invite"><a href="https://altiorawellness.ca/intake.html" target="_blank" rel="noopener noreferrer">Want to talk through your week with Ben?</a></p>';
+    }
+
+    function copyWeeklySummary() {
+        var text = weeklySummaryPlainText(buildWeeklySummary());
+        function flashCopied() {
+            state.copyFlash = true;
+            render();
+            window.clearTimeout(copyFlashTimer);
+            copyFlashTimer = window.setTimeout(function () {
+                state.copyFlash = false;
+                if (state.screen === "history-weekly" || state.screen === "history") render();
+            }, 1800);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(flashCopied).catch(function () {
+                fallbackCopy(text);
+                flashCopied();
+            });
+            return;
+        }
+        fallbackCopy(text);
+        flashCopied();
+    }
+
+    function fallbackCopy(text) {
+        var area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.left = "-9999px";
+        document.body.appendChild(area);
+        area.select();
+        try {
+            document.execCommand("copy");
+        } catch (err) {}
+        document.body.removeChild(area);
+    }
+
+    function pad2(value) {
+        return String(value).padStart(2, "0");
+    }
+
+    function addMinutesToTime(dateKey, time, minutes) {
+        var parts = dateKey.split("-");
+        var clock = (time || "09:00").split(":");
+        var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), Number(clock[0]), Number(clock[1]) + minutes);
+        return {
+            date: todayKey(date),
+            time: pad2(date.getHours()) + ":" + pad2(date.getMinutes())
+        };
+    }
+
+    function googleCalendarUrl(title, dateKey, time, details) {
+        var dates;
+        if (time) {
+            var end = addMinutesToTime(dateKey, time, 30);
+            dates = dateKey.replace(/-/g, "") + "T" + time.replace(":", "") + "00/" +
+                end.date.replace(/-/g, "") + "T" + end.time.replace(":", "") + "00";
+        } else {
+            dates = dateKey.replace(/-/g, "") + "/" + shiftDateKey(dateKey, 1).replace(/-/g, "");
+        }
+        return "https://calendar.google.com/calendar/render?action=TEMPLATE" +
+            "&text=" + encodeURIComponent(title) +
+            "&dates=" + dates +
+            "&details=" + encodeURIComponent(details || "From Altiora Companion");
+    }
+
+    function icsEscape(value) {
+        return String(value || "")
+            .replace(/\\/g, "\\\\")
+            .replace(/\n/g, "\\n")
+            .replace(/,/g, "\\,")
+            .replace(/;/g, "\\;");
+    }
+
+    function buildIcs(title, dateKey, time, details) {
+        var stamp = new Date();
+        var stampText = stamp.getUTCFullYear() + pad2(stamp.getUTCMonth() + 1) + pad2(stamp.getUTCDate()) + "T" +
+            pad2(stamp.getUTCHours()) + pad2(stamp.getUTCMinutes()) + pad2(stamp.getUTCSeconds()) + "Z";
+        var start;
+        var end;
+        if (time) {
+            var finish = addMinutesToTime(dateKey, time, 30);
+            start = "DTSTART:" + dateKey.replace(/-/g, "") + "T" + time.replace(":", "") + "00";
+            end = "DTEND:" + finish.date.replace(/-/g, "") + "T" + finish.time.replace(":", "") + "00";
+        } else {
+            start = "DTSTART;VALUE=DATE:" + dateKey.replace(/-/g, "");
+            end = "DTEND;VALUE=DATE:" + shiftDateKey(dateKey, 1).replace(/-/g, "");
+        }
+        return [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:-//Altiora Companion//EN",
+            "CALSCALE:GREGORIAN",
+            "BEGIN:VEVENT",
+            "UID:" + newId("altiora") + "@altiorawellness.ca",
+            "DTSTAMP:" + stampText,
+            start,
+            end,
+            "SUMMARY:" + icsEscape(title),
+            "DESCRIPTION:" + icsEscape(details || "From Altiora Companion"),
+            "END:VEVENT",
+            "END:VCALENDAR"
+        ].join("\r\n");
+    }
+
+    function downloadIcs(filename, ics) {
+        var blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(function () {
+            URL.revokeObjectURL(url);
+        }, 1000);
+    }
+
+    function calendarSyncButtons(kind, id) {
+        var event = eventFromSyncId(kind + ":" + id);
+        var href = event ? googleCalendarUrl(event.title, event.date, event.time, event.details) : "#";
+        return '<div class="plan-actions">' +
+            '<a class="tiny-btn" data-gcal="' + escapeHtml(kind + ":" + id) + '" href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">Add to Google Calendar</a>' +
+            '<button class="tiny-btn" type="button" data-ics="' + escapeHtml(kind + ":" + id) + '">Download .ics</button>' +
+            "</div>";
+    }
+
+    function eventFromSyncId(syncId) {
+        var parts = String(syncId || "").split(":");
+        var kind = parts[0];
+        var id = parts.slice(1).join(":");
+        if (kind === "plan") {
+            var plan = getPlans().filter(function (item) { return item.id === id; })[0];
+            if (!plan) return null;
+            return {
+                title: plan.title,
+                date: plan.date,
+                time: plan.time || "",
+                details: plan.note || "Plan from Altiora Companion"
+            };
+        }
+        if (kind === "goal") {
+            var goal = getGoals().monthly.filter(function (item) { return item.id === id; })[0];
+            if (!goal || !goal.targetDate) return null;
+            return {
+                title: goal.text,
+                date: goal.targetDate,
+                time: "",
+                details: "Monthly goal from Altiora Companion"
+            };
+        }
+        return null;
+    }
+
+    function ensureCalendarState() {
+        var now = new Date();
+        if (state.calYear == null) state.calYear = now.getFullYear();
+        if (state.calMonth == null) state.calMonth = now.getMonth();
+        if (!state.selectedDate) state.selectedDate = todayKey();
+        if (!state.goalLevel) state.goalLevel = "monthly";
+    }
+
+    function datesWithMarks() {
+        var marks = {};
+        getPlans().forEach(function (plan) {
+            if (plan && plan.date) marks[plan.date] = true;
+        });
+        getGoals().monthly.forEach(function (goal) {
+            if (goal && goal.targetDate) marks[goal.targetDate] = true;
+        });
+        return marks;
+    }
+
+    function monthLabel(year, month) {
+        return new Date(year, month, 1).toLocaleDateString("en-CA", { month: "long", year: "numeric" });
+    }
+
+    function renderCalendarHtml() {
+        ensureCalendarState();
+        var year = state.calYear;
+        var month = state.calMonth;
+        var first = new Date(year, month, 1);
+        var startPad = first.getDay();
+        var daysInMonth = new Date(year, month + 1, 0).getDate();
+        var marks = datesWithMarks();
+        var today = todayKey();
+        var cells = [];
+        var i;
+        for (i = 0; i < startPad; i += 1) {
+            cells.push('<span class="cal-day empty" aria-hidden="true"></span>');
+        }
+        for (i = 1; i <= daysInMonth; i += 1) {
+            var key = year + "-" + pad2(month + 1) + "-" + pad2(i);
+            var classes = ["cal-day"];
+            if (key === today) classes.push("today");
+            if (key === state.selectedDate) classes.push("selected");
+            cells.push('<button class="' + classes.join(" ") + '" type="button" data-cal-day="' + key + '" aria-label="' +
+                escapeHtml(formatLongDate(key)) + '">' + i + (marks[key] ? '<span class="dot" aria-hidden="true"></span>' : "") + "</button>");
+        }
+        return '<div class="card calendar-card">' +
+            "<h2>This month</h2>" +
+            '<p class="hint">Tap a date to add a plan or reminder.</p>' +
+            '<div class="cal-head">' +
+            '<div class="cal-nav"><button type="button" data-cal-nav="-1" aria-label="Previous month">Prev</button></div>' +
+            "<strong>" + escapeHtml(monthLabel(year, month)) + "</strong>" +
+            '<div class="cal-nav"><button type="button" data-cal-nav="1" aria-label="Next month">Next</button></div>' +
+            "</div>" +
+            '<div class="cal-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>' +
+            '<div class="cal-grid">' + cells.join("") + "</div>" +
+            "</div>";
+    }
+
+    function plansForDate(dateKey) {
+        return getPlans().filter(function (plan) {
+            return plan.date === dateKey;
+        });
+    }
+
+    function renderSelectedDatePlans() {
+        ensureCalendarState();
+        var dateKey = state.selectedDate;
+        var plans = plansForDate(dateKey);
+        var draft = state.planDraft || { title: "", time: "", note: "" };
+        var editing = Boolean(state.planEditId);
+        return '<div class="card">' +
+            "<h2>" + escapeHtml(formatLongDate(dateKey)) + "</h2>" +
+            (plans.length ? plans.map(function (plan) {
+                return '<div class="plan-item">' +
+                    "<strong>" + escapeHtml(plan.title) + "</strong>" +
+                    "<small>" + escapeHtml((plan.time ? plan.time + " · " : "") + (plan.note || "Plan or reminder")) + "</small>" +
+                    calendarSyncButtons("plan", plan.id) +
+                    '<div class="goal-actions">' +
+                    '<button class="tiny-btn" type="button" data-plan-edit="' + escapeHtml(plan.id) + '">Edit</button>' +
+                    '<button class="tiny-btn danger" type="button" data-plan-remove="' + escapeHtml(plan.id) + '">Remove</button>' +
+                    "</div></div>";
+            }).join("") : '<p class="gentle-note">No plans or reminders on this date yet.</p>') +
+            '<form id="plan-form">' +
+            '<label for="plan-title">' + (editing ? "Edit plan or reminder" : "Add a plan or reminder") + "</label>" +
+            '<input id="plan-title" name="title" type="text" required placeholder="Title" value="' + escapeHtml(draft.title || "") + '">' +
+            '<label for="plan-time">Optional time</label>' +
+            '<input id="plan-time" name="time" type="time" value="' + escapeHtml(draft.time || "") + '">' +
+            '<label for="plan-note">Optional note</label>' +
+            '<textarea id="plan-note" name="note" placeholder="' + DICTATION_HINT + '">' + escapeHtml(draft.note || "") + "</textarea>" +
+            '<button class="btn" type="submit">' + (editing ? "Save plan" : "Add to this date") + "</button>" +
+            (editing ? '<button class="btn secondary" type="button" data-action="cancel-plan-edit">Cancel</button>' : "") +
+            "</form></div>";
+    }
+
+    function levelTitle(level) {
+        if (level === "daily") return "Daily intentions";
+        if (level === "yearly") return "Yearly direction";
+        if (level === "lifetime") return "Lifetime direction";
+        return "This month’s focus";
+    }
+
+    function levelLead(level) {
+        if (level === "daily") return "Small promises for today. Keep them light enough to actually live.";
+        if (level === "yearly") return "A few directions for the year, wide enough to guide and close enough to practise.";
+        if (level === "lifetime") return "The longer horizon. These are doorways, not a scorecard.";
+        return "What you want this month to stand for. Daily moves can lean on this.";
+    }
+
+    function renderGoalList(level) {
+        var goals = getGoals()[level] || [];
+        if (!goals.length) {
+            return '<p class="gentle-note">Nothing set yet. A starter below can open the first doorway.</p>';
+        }
+        return goals.map(function (goal) {
+            return '<div class="goal-item' + (goal.done ? " done" : "") + '">' +
+                '<p class="goal-text">' + escapeHtml(goal.text) + "</p>" +
+                (goal.targetDate ? '<p class="goal-meta">Target date · ' + escapeHtml(formatLongDate(goal.targetDate)) + "</p>" : "") +
+                (level === "monthly" && goal.targetDate ? calendarSyncButtons("goal", goal.id) : "") +
+                '<div class="goal-actions">' +
+                '<button class="tiny-btn" type="button" data-goal-complete="' + escapeHtml(goal.id) + '">' + (goal.done ? "Reopen" : "Complete") + "</button>" +
+                '<button class="tiny-btn" type="button" data-goal-edit="' + escapeHtml(goal.id) + '">Edit</button>' +
+                '<button class="tiny-btn danger" type="button" data-goal-remove="' + escapeHtml(goal.id) + '">Remove</button>' +
+                "</div></div>";
+        }).join("");
+    }
+
+    function renderGoals() {
+        ensureCalendarState();
+        var level = GOAL_LEVELS.indexOf(state.goalLevel) === -1 ? "monthly" : state.goalLevel;
+        var draft = state.goalDraft || { text: "", targetDate: "" };
+        var editing = Boolean(state.goalEditId);
+        viewEl.innerHTML =
+            '<p class="kicker">Goals</p>' +
+            "<h1>Direction, held lightly.</h1>" +
+            '<p class="lead">Monthly stays in view. Daily, yearly, and lifetime are here when you want a wider or closer look.</p>' +
+            '<div class="goal-switcher four" role="tablist" aria-label="Goal levels">' +
+            GOAL_LEVELS.map(function (item) {
+                var label = item.charAt(0).toUpperCase() + item.slice(1);
+                return '<button class="goal-level' + (level === item ? " selected" : "") + '" type="button" data-goal-level="' + item + '">' + label + "</button>";
+            }).join("") +
+            "</div>" +
+            '<div class="card">' +
+            "<h2>" + escapeHtml(levelTitle(level)) + "</h2>" +
+            '<p class="lead" style="margin-bottom:12px;">' + escapeHtml(levelLead(level)) + "</p>" +
+            renderGoalList(level) +
+            '<form id="goal-form">' +
+            '<label for="goal-text">' + (editing ? "Edit this intention" : "Add an intention") + "</label>" +
+            '<div class="starter-chips">' +
+            (GOAL_STARTERS[level] || []).map(function (chip) {
+                return '<button class="chip starter" type="button" data-goal-starter="' + escapeHtml(chip) + '">' + escapeHtml(chip) + "</button>";
+            }).join("") +
+            "</div>" +
+            '<input id="goal-text" name="text" type="text" required placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(draft.text || "") + '">' +
+            (level === "monthly" || level === "daily"
+                ? '<label for="goal-date">Optional target date</label><input id="goal-date" name="targetDate" type="date" value="' + escapeHtml(draft.targetDate || "") + '">'
+                : "") +
+            (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
+            '<button class="btn" type="submit">' + (editing ? "Save intention" : "Add intention") + "</button>" +
+            (editing ? '<button class="btn secondary" type="button" data-action="cancel-goal-edit">Cancel</button>' : "") +
+            "</form></div>" +
+            (level === "monthly" ? renderCalendarHtml() + renderSelectedDatePlans() : "");
+    }
+
     function renderToday(profile) {
         var key = todayKey();
         var day = getDay(key);
@@ -606,6 +1200,7 @@
             '<p class="kicker">' + escapeHtml(formatLongDate(key)) + "</p>" +
             "<h1>" + greetingForHour() + ", " + escapeHtml(profile.name.split(" ")[0]) + ".</h1>" +
             '<p class="lead">A quiet place to return to what you chose.</p>' +
+            monthlyFocusHtml() +
             '<p class="momentum">' + escapeHtml(momentumLine()) + "</p>" +
             '<div class="value-pills">' + profile.values.map(function (value) {
                 return "<span>" + escapeHtml(value) + "</span>";
@@ -783,6 +1378,27 @@
         if (helpNext) state.draft.helpNext = helpNext.value;
         if (goalsNote) state.draft.goalsNote = goalsNote.value;
         if (journal) state.draft.journal = journal.value;
+        captureGoalsDraft();
+    }
+
+    function captureGoalsDraft() {
+        var goalText = document.getElementById("goal-text");
+        var goalDate = document.getElementById("goal-date");
+        var planTitle = document.getElementById("plan-title");
+        var planTime = document.getElementById("plan-time");
+        var planNote = document.getElementById("plan-note");
+        if (goalText) {
+            state.goalDraft = state.goalDraft || { text: "", targetDate: "" };
+            state.goalDraft.text = goalText.value;
+            if (goalDate) state.goalDraft.targetDate = goalDate.value;
+        }
+        if (planTitle) {
+            state.planDraft = {
+                title: planTitle.value,
+                time: planTime ? planTime.value : "",
+                note: planNote ? planNote.value : ""
+            };
+        }
     }
 
     function renderMorning(profile) {
@@ -796,7 +1412,8 @@
         if (state.morningStep === "greeting") {
             viewEl.innerHTML =
                 '<p class="kicker">Morning</p>' +
-                "<h1>Are you ready to step into today aligned with these values?</h1>" +
+                listenHeading("h1", "Are you ready to step into today aligned with these values?", "morning-ready", "Are you ready to step into today aligned with these values?") +
+                monthlyFocusHtml() +
                 '<div class="value-pills">' + profile.values.map(function (value) {
                     return "<span>" + escapeHtml(value) + "</span>";
                 }).join("") + "</div>" +
@@ -815,7 +1432,7 @@
         if (state.morningStep === "pause") {
             viewEl.innerHTML =
                 '<p class="kicker">A pause</p>' +
-                "<h1>Nothing needs to be forced.</h1>" +
+                listenHeading("h1", "Nothing needs to be forced.", "morning-pause", "Nothing needs to be forced. Set both feet on the ground. Feel the next breath arrive and leave. You do not have to be ready in any particular way. When you are willing to take the next small step, continue.") +
                 '<div class="card">' +
                 "<p>Set both feet on the ground. Feel the next breath arrive and leave. You do not have to be ready in any particular way. When you are willing to take the next small step, continue.</p>" +
                 "</div>" +
@@ -830,7 +1447,8 @@
                 '<p class="kicker">' + escapeHtml(quote.value) + "</p>" +
                 "<h1>A line to carry.</h1>" +
                 '<div class="card">' +
-                '<p class="quote">“' + escapeHtml(quote.text) + "”</p>" +
+                '<div class="listen-row"><p class="quote">“' + escapeHtml(quote.text) + "”</p>" +
+                listenButton("morning-quote", quote.text) + "</div>" +
                 '<p class="quote-meta">' + escapeHtml(quote.author) + " · " + escapeHtml(quote.source) + "</p>" +
                 "</div>" +
                 '<button class="btn" type="button" data-action="after-quote">Continue</button>' +
@@ -841,7 +1459,7 @@
         if (state.morningStep === "dichotomy") {
             viewEl.innerHTML =
                 '<p class="kicker">Dichotomy of control</p>' +
-                "<h1>Three lines for today.</h1>" +
+                listenHeading("h1", "Three lines for today.", "morning-dichotomy", "Three lines for today. What is within my control? What is outside my control, to release? Where will I place my focus?") +
                 '<p class="lead">Tap a starter, write a note, or leave a line blank. Any of those is enough.</p>' +
                 '<form class="card" id="dichotomy-form">' +
                 '<p class="line-label">Within my control</p>' +
@@ -862,7 +1480,7 @@
         if (state.morningStep === "direction") {
             viewEl.innerHTML =
                 '<p class="kicker">Direction</p>' +
-                "<h1>What direction do you want today to head?</h1>" +
+                listenHeading("h1", "What direction do you want today to head?", "morning-direction", "What direction do you want today to head?") +
                 '<div class="card">' +
                 '<div class="choice-list">' +
                 DIRECTIONS.map(function (item) {
@@ -883,7 +1501,7 @@
             var suggestions = MOVE_SUGGESTIONS[state.draft.direction] || DEFAULT_MOVE_SUGGESTIONS;
             viewEl.innerHTML =
                 '<p class="kicker">Concrete moves</p>' +
-                "<h1>One or two things you will actually do.</h1>" +
+                listenHeading("h1", "One or two things you will actually do.", "morning-moves", "One or two things you will actually do.") +
                 '<form class="card" id="moves-form">' +
                 "<h2>Today’s Moves</h2>" +
                 '<p class="hint">Tap a suggestion, or write your own.</p>' +
@@ -913,7 +1531,7 @@
             (moodLine ? "<p><strong>Mood &amp; energy.</strong> " + escapeHtml(moodLine) + "</p>" : "") +
             "<p><strong>Direction.</strong> " + escapeHtml(morning.direction) + "</p>" +
             (morning.focus ? "<p><strong>Focus.</strong> " + escapeHtml(morning.focus) + "</p>" : "") +
-            (morning.quote ? '<p class="quote" style="margin-top:14px;">“' + escapeHtml(morning.quote.text) + "”</p>" : "") +
+            (morning.quote ? '<div class="listen-row" style="margin-top:14px;"><p class="quote">“' + escapeHtml(morning.quote.text) + "”</p>" + listenButton("morning-summary-quote", morning.quote.text) + "</div>" : "") +
             "</div>" +
             backToTodayButton();
     }
@@ -924,7 +1542,7 @@
         var morning = day.morning || {};
         viewEl.innerHTML =
             '<p class="kicker">Midday</p>' +
-            "<h1>Where did your mind just go, and is that where you chose to send it?</h1>" +
+            listenHeading("h1", "Where did your mind just go, and is that where you chose to send it?", "midday-prompt", "Where did your mind just go, and is that where you chose to send it?") +
             '<form class="card" id="midday-form">' +
             '<div class="choice-list">' +
             '<button class="choice' + (state.draft.mind === "chosen" ? " selected" : "") + '" type="button" data-mind="chosen">I chose this</button>' +
@@ -952,7 +1570,7 @@
     function renderEvening() {
         viewEl.innerHTML =
             '<p class="kicker">Evening</p>' +
-            "<h1>A short review, in the old manner.</h1>" +
+            listenHeading("h1", "A short review, in the old manner.", "evening-prompt", "A short review, in the old manner. What did you do well? Where did it get hard? What would help next time? What would you repeat?") +
             '<p class="lead">Tap what fits, add a note if you want, or leave a line blank.</p>' +
             '<form class="card" id="evening-form">' +
             "<h2>Mood &amp; energy</h2>" +
@@ -1011,7 +1629,7 @@
 
         viewEl.innerHTML =
             '<p class="kicker">Reflections Before Sleep</p>' +
-            "<h1>Set down the day before you rest.</h1>" +
+            listenHeading("h1", "Set down the day before you rest.", "sleep-prompt", "Set down the day before you rest. How did you show up for your morning goals? What stayed with you, what are you grateful for, and what are you ready to let go of tonight?") +
             '<form id="sleep-form">' +
             '<div class="card sleep-section">' +
             "<h2>Morning Goals &amp; Moves Review</h2>" +
@@ -1125,6 +1743,7 @@
             "<h1>One quiet minute.</h1>" +
             '<p class="lead">Nothing to solve yet. Breathe, remember the line, then take one small next move.</p>' +
             '<div class="card reset-flow">' +
+            '<div class="listen-row"><h2>Breathing</h2>' + listenButton("reset-breath", BREATH_CUE) + "</div>" +
             '<div class="breath-stage">' +
             '<div class="breath-orb" id="breath-orb" aria-hidden="true"></div>' +
             '<p class="breath-phase" id="breath-phase">' + (state.resetTimer.complete ? "Rest" : "Ready") + "</p>" +
@@ -1138,7 +1757,7 @@
             '<button class="btn secondary" type="button" data-action="breath-reset">Reset timer</button>' +
             "</div>" +
             '<div class="card">' +
-            "<h2>Today’s Stoic line</h2>" +
+            '<div class="listen-row"><h2>Today’s Stoic line</h2>' + (quote ? listenButton("reset-quote", quote.text) : "") + "</div>" +
             (quote ? '<p class="quote">“' + escapeHtml(quote.text) + "”</p>" +
                 '<p class="quote-meta">' + escapeHtml(quote.author) + " · " + escapeHtml(quote.source) + "</p>"
                 : "<p>A line will appear here once today’s practice begins.</p>") +
@@ -1148,7 +1767,7 @@
             "<p>" + escapeHtml(morning.direction || "If you have not chosen a direction yet, choose one small way to be steady for the next hour.") + "</p>" +
             "</div>" +
             '<div class="card">' +
-            "<h2>One small next move</h2>" +
+            '<div class="listen-row"><h2>One small next move</h2>' + listenButton("reset-grounding", GROUNDING_CUE) + "</div>" +
             (nextMove
                 ? '<p class="next-move"><strong>From today’s moves.</strong> ' + escapeHtml(nextMove.text) + "</p>"
                 : '<p class="gentle-note">No open move is waiting. Choose a two-minute grounding move below.</p>') +
@@ -1173,11 +1792,18 @@
             var day = days[key];
             return (day.morning && day.morning.complete) || (day.midday && day.midday.complete) || (day.evening && day.evening.complete) || (day.sleep && day.sleep.complete);
         });
+        var summary = buildWeeklySummary();
 
         viewEl.innerHTML =
             '<p class="kicker">Past days</p>' +
             "<h1>A quiet log for coaching.</h1>" +
             '<p class="lead">These notes stay on this device. Bring patterns, not perfection, to your sessions with Ben.</p>' +
+            '<div class="card weekly-banner">' +
+            "<h2>Weekly Summary</h2>" +
+            "<p>Last 7 days · " + summary.shown + " of 7 days shown up</p>" +
+            '<button class="btn" type="button" data-action="open-weekly">Weekly Summary</button>' +
+            '<button class="btn secondary" type="button" data-action="export-weekly">Export Weekly Summary</button>' +
+            "</div>" +
             (items.length ? items.map(function (key) {
                 var day = days[key];
                 var bits = [];
@@ -1234,6 +1860,24 @@
             '<button class="btn secondary" type="button" data-nav="history">Back to history</button>';
     }
 
+    function renderWeeklySummary() {
+        var summary = buildWeeklySummary();
+        viewEl.innerHTML =
+            '<p class="kicker">Weekly Summary</p>' +
+            "<h1>The last seven days.</h1>" +
+            '<p class="lead">' + escapeHtml(formatLongDate(summary.from) + " – " + formatLongDate(summary.to)) + "</p>" +
+            '<div class="card weekly-print">' +
+            weeklySummaryBodyHtml(summary) +
+            coachingInviteHtml() +
+            "</div>" +
+            '<div class="no-print">' +
+            '<button class="btn" type="button" data-action="copy-weekly">' + (state.copyFlash ? "Copied ✓" : "Copy Summary") + "</button>" +
+            '<button class="btn secondary" type="button" data-action="print-weekly">Print / Save PDF</button>' +
+            (state.copyFlash ? '<p class="copy-status" role="status">Summary copied.</p>' : "") +
+            '<button class="btn secondary" type="button" data-nav="history">Back to history</button>' +
+            "</div>";
+    }
+
     function renderValues(profile) {
         var values = window.ALTIORA_VALUES || [];
         if (!state.selectedValues.length) {
@@ -1280,8 +1924,10 @@
         else if (state.screen === "evening") renderEvening();
         else if (state.screen === "sleep") renderSleep();
         else if (state.screen === "reset") renderReset(profile);
+        else if (state.screen === "goals") renderGoals();
         else if (state.screen === "history") renderHistory();
         else if (state.screen === "history-detail") renderHistoryDetail();
+        else if (state.screen === "history-weekly") renderWeeklySummary();
         else if (state.screen === "values") renderValues(profile);
         else renderToday(profile);
     }
@@ -1514,6 +2160,91 @@
             clearFlowDraft("sleep");
             state.draft = {};
             setScreen("today");
+            return;
+        }
+
+        if (form.id === "goal-form") {
+            event.preventDefault();
+            captureGoalsDraft();
+            var text = String(form.text.value || "").trim();
+            if (!text) {
+                state.error = "Write a short intention, or tap a starter.";
+                render();
+                return;
+            }
+            var goals = getGoals();
+            var level = state.goalLevel || "monthly";
+            var targetDate = form.targetDate ? form.targetDate.value : "";
+            if (state.goalEditId) {
+                goals[level] = goals[level].map(function (goal) {
+                    if (goal.id !== state.goalEditId) return goal;
+                    return {
+                        id: goal.id,
+                        text: text,
+                        done: Boolean(goal.done),
+                        targetDate: targetDate || "",
+                        createdAt: goal.createdAt
+                    };
+                });
+            } else {
+                goals[level].push({
+                    id: newId("goal"),
+                    text: text,
+                    done: false,
+                    targetDate: targetDate || "",
+                    createdAt: Date.now()
+                });
+            }
+            saveGoals(goals);
+            state.goalEditId = null;
+            state.goalDraft = { text: "", targetDate: "" };
+            state.error = "";
+            render();
+            return;
+        }
+
+        if (form.id === "plan-form") {
+            event.preventDefault();
+            captureGoalsDraft();
+            var title = String(form.title.value || "").trim();
+            if (!title) {
+                state.error = "Add a short title for this plan or reminder.";
+                render();
+                return;
+            }
+            var plans = getPlans();
+            var payload = {
+                title: title,
+                time: form.time.value || "",
+                note: form.note.value.trim(),
+                date: state.selectedDate || todayKey()
+            };
+            if (state.planEditId) {
+                plans = plans.map(function (plan) {
+                    if (plan.id !== state.planEditId) return plan;
+                    return {
+                        id: plan.id,
+                        date: plan.date,
+                        title: payload.title,
+                        time: payload.time,
+                        note: payload.note,
+                        createdAt: plan.createdAt
+                    };
+                });
+            } else {
+                plans.push({
+                    id: newId("plan"),
+                    date: payload.date,
+                    title: payload.title,
+                    time: payload.time,
+                    note: payload.note,
+                    createdAt: Date.now()
+                });
+            }
+            savePlans(plans);
+            state.planEditId = null;
+            state.planDraft = { title: "", time: "", note: "" };
+            render();
         }
     });
 
@@ -1525,8 +2256,122 @@
             return;
         }
 
-        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding]");
+        var gcal = event.target.closest("[data-gcal]");
+        if (gcal) {
+            event.preventDefault();
+            var gcalEvent = eventFromSyncId(gcal.getAttribute("data-gcal"));
+            if (gcalEvent) {
+                window.open(googleCalendarUrl(gcalEvent.title, gcalEvent.date, gcalEvent.time, gcalEvent.details), "_blank", "noopener,noreferrer");
+            }
+            return;
+        }
+
+        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics]");
         if (!target) return;
+
+        if (target.hasAttribute("data-listen")) {
+            speakOrStop(target.getAttribute("data-listen"), target.getAttribute("data-listen-text"));
+            return;
+        }
+
+        if (target.hasAttribute("data-goal-level")) {
+            captureGoalsDraft();
+            state.goalLevel = target.getAttribute("data-goal-level");
+            state.goalEditId = null;
+            state.goalDraft = { text: "", targetDate: "" };
+            state.error = "";
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-goal-starter")) {
+            captureGoalsDraft();
+            state.goalDraft = state.goalDraft || { text: "", targetDate: "" };
+            state.goalDraft.text = target.getAttribute("data-goal-starter");
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-goal-complete") || target.hasAttribute("data-goal-edit") || target.hasAttribute("data-goal-remove")) {
+            captureGoalsDraft();
+            var goalId = target.getAttribute("data-goal-complete") || target.getAttribute("data-goal-edit") || target.getAttribute("data-goal-remove");
+            var goalStore = getGoals();
+            var goalLevel = state.goalLevel || "monthly";
+            if (target.hasAttribute("data-goal-complete")) {
+                goalStore[goalLevel] = goalStore[goalLevel].map(function (goal) {
+                    if (goal.id !== goalId) return goal;
+                    goal.done = !goal.done;
+                    return goal;
+                });
+                saveGoals(goalStore);
+            } else if (target.hasAttribute("data-goal-remove")) {
+                goalStore[goalLevel] = goalStore[goalLevel].filter(function (goal) {
+                    return goal.id !== goalId;
+                });
+                saveGoals(goalStore);
+                if (state.goalEditId === goalId) {
+                    state.goalEditId = null;
+                    state.goalDraft = { text: "", targetDate: "" };
+                }
+            } else {
+                var editingGoal = goalStore[goalLevel].filter(function (goal) { return goal.id === goalId; })[0];
+                if (editingGoal) {
+                    state.goalEditId = editingGoal.id;
+                    state.goalDraft = { text: editingGoal.text, targetDate: editingGoal.targetDate || "" };
+                }
+            }
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-cal-nav")) {
+            captureGoalsDraft();
+            ensureCalendarState();
+            var delta = Number(target.getAttribute("data-cal-nav"));
+            var nextMonth = new Date(state.calYear, state.calMonth + delta, 1);
+            state.calYear = nextMonth.getFullYear();
+            state.calMonth = nextMonth.getMonth();
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-cal-day")) {
+            captureGoalsDraft();
+            state.selectedDate = target.getAttribute("data-cal-day");
+            state.planEditId = null;
+            state.planDraft = { title: "", time: "", note: "" };
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-plan-edit") || target.hasAttribute("data-plan-remove")) {
+            captureGoalsDraft();
+            var planId = target.getAttribute("data-plan-edit") || target.getAttribute("data-plan-remove");
+            if (target.hasAttribute("data-plan-remove")) {
+                savePlans(getPlans().filter(function (plan) { return plan.id !== planId; }));
+                if (state.planEditId === planId) {
+                    state.planEditId = null;
+                    state.planDraft = { title: "", time: "", note: "" };
+                }
+            } else {
+                var editingPlan = getPlans().filter(function (plan) { return plan.id === planId; })[0];
+                if (editingPlan) {
+                    state.planEditId = editingPlan.id;
+                    state.selectedDate = editingPlan.date;
+                    state.planDraft = { title: editingPlan.title, time: editingPlan.time || "", note: editingPlan.note || "" };
+                }
+            }
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-ics")) {
+            var icsEvent = eventFromSyncId(target.getAttribute("data-ics"));
+            if (icsEvent) {
+                downloadIcs("altiora-" + icsEvent.date + ".ics", buildIcs(icsEvent.title, icsEvent.date, icsEvent.time, icsEvent.details));
+            }
+            return;
+        }
 
         if (target.hasAttribute("data-value")) {
             toggleValue(target.getAttribute("data-value"));
@@ -1566,6 +2411,7 @@
             var action = target.getAttribute("data-action");
             if (action === "sign-out") {
                 persistCurrentDraft();
+                stopSpeech();
                 clearSession();
                 state.screen = "gate";
                 state.draft = {};
@@ -1577,6 +2423,25 @@
             } else if (action === "open-reset") {
                 state.resetGrounding = "";
                 setScreen("reset");
+            } else if (action === "open-monthly-focus") {
+                state.goalLevel = "monthly";
+                setScreen("goals");
+            } else if (action === "open-weekly") {
+                setScreen("history-weekly");
+            } else if (action === "export-weekly") {
+                setScreen("history-weekly");
+            } else if (action === "copy-weekly") {
+                copyWeeklySummary();
+            } else if (action === "print-weekly") {
+                window.print();
+            } else if (action === "cancel-goal-edit") {
+                state.goalEditId = null;
+                state.goalDraft = { text: "", targetDate: "" };
+                render();
+            } else if (action === "cancel-plan-edit") {
+                state.planEditId = null;
+                state.planDraft = { title: "", time: "", note: "" };
+                render();
             } else if (action === "breath-start") {
                 if (state.resetTimer.complete) {
                     state.resetTimer.elapsedMs = 0;
@@ -1673,6 +2538,10 @@
             var nav = target.getAttribute("data-nav");
             if (nav === "values") state.selectedValues = [];
             if (nav === "today") state.draft = {};
+            if (nav === "goals") {
+                state.goalLevel = state.goalLevel || "monthly";
+                ensureCalendarState();
+            }
             setScreen(nav);
             return;
         }
@@ -1702,8 +2571,12 @@
     });
 
     document.addEventListener("input", function (event) {
-        if (!event.target.matches("textarea, input[type='text']")) return;
+        if (!event.target.matches("textarea, input[type='text'], input[type='date'], input[type='time']")) return;
         if (state.screen === "gate" || state.screen === "onboarding" || state.screen === "values") return;
+        if (state.screen === "goals") {
+            captureGoalsDraft();
+            return;
+        }
         persistCurrentDraft();
     });
 
@@ -1731,7 +2604,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=10", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=11", { scope: "./" }).catch(function () {});
         });
     }
 

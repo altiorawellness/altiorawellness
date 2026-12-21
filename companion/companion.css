@@ -21,6 +21,11 @@
 
 html, body {
     min-height: 100%;
+    overflow-x: hidden;
+}
+
+html {
+    scroll-padding-bottom: 96px;
 }
 
 body {
@@ -45,7 +50,7 @@ button, input, textarea {
 .app {
     width: min(var(--measure), calc(100% - 28px));
     margin: 0 auto;
-    padding: 22px 0 140px;
+    padding: 22px 0 156px;
 }
 
 .topbar {
@@ -169,6 +174,8 @@ label {
 input[type="text"],
 input[type="email"],
 input[type="password"],
+input[type="date"],
+input[type="time"],
 textarea {
     width: 100%;
     border: 1px solid #d5cbbd;
@@ -182,6 +189,17 @@ textarea {
 textarea {
     min-height: 96px;
     resize: vertical;
+}
+
+input[type="date"],
+input[type="time"] {
+    width: 100%;
+    border: 1px solid #d5cbbd;
+    background: #fff;
+    color: var(--ink);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 1rem;
 }
 
 input:focus,
@@ -495,8 +513,8 @@ textarea.sleep-journal {
     border-top: 1px solid var(--line);
     display: none;
     justify-content: center;
-    gap: 6px;
-    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    gap: 4px;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
     backdrop-filter: blur(10px);
 }
 
@@ -506,13 +524,15 @@ textarea.sleep-journal {
 
 .nav-item {
     flex: 1;
-    max-width: 140px;
+    max-width: none;
+    min-width: 0;
+    min-height: 44px;
     border: none;
     background: transparent;
     color: var(--muted);
     font-weight: 700;
-    font-size: 0.82rem;
-    padding: 8px 6px;
+    font-size: 0.78rem;
+    padding: 10px 4px;
     border-radius: 12px;
     cursor: pointer;
 }
@@ -703,6 +723,334 @@ textarea.sleep-journal {
 @media (max-width: 380px) {
     .pill small {
         font-size: 0.62rem;
+    }
+}
+
+.monthly-focus {
+    display: block;
+    width: 100%;
+    text-align: left;
+    margin: 4px 0 14px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--navy);
+    font-weight: 700;
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
+.monthly-focus span {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.listen-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.listen-row h1,
+.listen-row h2,
+.listen-row p,
+.listen-row label {
+    flex: 1;
+    min-width: 0;
+}
+
+.listen-btn {
+    flex-shrink: 0;
+    border: 1px solid var(--line);
+    background: var(--sky);
+    color: var(--navy);
+    border-radius: 999px;
+    padding: 6px 12px;
+    min-height: 36px;
+    font-weight: 700;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.listen-btn.speaking {
+    background: var(--navy);
+    color: #fff;
+    border-color: var(--navy);
+}
+
+.weekly-banner {
+    margin-bottom: 18px;
+}
+
+.weekly-stats {
+    display: grid;
+    gap: 10px;
+    margin: 12px 0 4px;
+}
+
+.weekly-stats p {
+    margin: 0;
+}
+
+.weekly-question {
+    margin-top: 14px;
+    font-family: "Playfair Display", serif;
+    color: var(--navy);
+    font-size: 1.12rem;
+    line-height: 1.4;
+}
+
+.coaching-invite {
+    margin-top: 18px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.95rem;
+}
+
+.coaching-invite a {
+    color: var(--navy);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.goal-switcher {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin: 4px 0 16px;
+}
+
+.goal-switcher.four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.goal-level {
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--navy);
+    border-radius: 999px;
+    min-height: 42px;
+    padding: 8px 6px;
+    font-weight: 700;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.goal-level.selected {
+    background: var(--navy);
+    color: #fff;
+    border-color: var(--navy);
+}
+
+.goal-item {
+    display: grid;
+    gap: 8px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.goal-item:last-child {
+    border-bottom: none;
+}
+
+.goal-item.done .goal-text {
+    text-decoration: line-through;
+    color: var(--muted);
+}
+
+.goal-text {
+    font-weight: 700;
+    color: var(--navy);
+    overflow-wrap: anywhere;
+}
+
+.goal-meta {
+    color: var(--muted);
+    font-size: 0.88rem;
+}
+
+.goal-actions,
+.plan-actions,
+.cal-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.tiny-btn,
+.cal-nav button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--navy);
+    border-radius: 999px;
+    padding: 7px 11px;
+    min-height: 36px;
+    font-weight: 700;
+    font-size: 0.8rem;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.tiny-btn.danger {
+    color: #8a3b32;
+}
+
+.calendar-card h2 {
+    margin-bottom: 4px;
+}
+
+.cal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.cal-head strong {
+    font-family: "Playfair Display", serif;
+    color: var(--navy);
+    font-size: 1.12rem;
+}
+
+.cal-weekdays,
+.cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.cal-weekdays span {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.cal-day {
+    position: relative;
+    min-height: 42px;
+    border: 1px solid transparent;
+    background: #fff;
+    color: var(--ink);
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 0.88rem;
+    cursor: pointer;
+}
+
+.cal-day.empty {
+    background: transparent;
+    cursor: default;
+}
+
+.cal-day.today {
+    border-color: var(--navy);
+    background: var(--sky);
+    color: var(--navy);
+}
+
+.cal-day.selected {
+    background: var(--navy);
+    color: #fff;
+    border-color: var(--navy);
+}
+
+.cal-day .dot {
+    position: absolute;
+    left: 50%;
+    bottom: 5px;
+    width: 5px;
+    height: 5px;
+    margin-left: -2.5px;
+    border-radius: 50%;
+    background: #7ec8e3;
+}
+
+.cal-day.selected .dot {
+    background: #b9ecff;
+}
+
+.plan-item {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.plan-item:last-child {
+    border-bottom: none;
+}
+
+.plan-item strong {
+    display: block;
+    color: var(--navy);
+}
+
+.plan-item small {
+    color: var(--muted);
+}
+
+.copy-status {
+    color: var(--navy);
+    font-weight: 700;
+    text-align: center;
+    margin-top: 10px;
+}
+
+.monthly-focus:focus-visible,
+.listen-btn:focus-visible,
+.goal-level:focus-visible,
+.tiny-btn:focus-visible,
+.cal-day:focus-visible,
+.cal-nav button:focus-visible,
+.coaching-invite a:focus-visible {
+    outline: 3px solid #7ec8e3;
+    outline-offset: 2px;
+}
+
+@media (max-width: 380px) {
+    .goal-switcher.four .goal-level {
+        font-size: 0.74rem;
+        padding: 8px 2px;
+    }
+
+    .nav-item {
+        font-size: 0.72rem;
+    }
+}
+
+@media print {
+    body {
+        background: #fff;
+    }
+
+    .topbar,
+    .bottom-nav,
+    .crisis,
+    .no-print,
+    .listen-btn,
+    .btn,
+    .text-btn {
+        display: none !important;
+    }
+
+    .app {
+        width: 100%;
+        padding: 0;
+    }
+
+    .card {
+        box-shadow: none;
+        break-inside: avoid;
+    }
+
+    .weekly-print-only {
+        display: block !important;
     }
 }
 
