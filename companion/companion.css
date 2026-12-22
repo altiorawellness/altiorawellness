@@ -96,6 +96,17 @@ button, input, textarea {
     gap: 8px;
 }
 
+.sync-status {
+    margin: -10px 0 16px;
+    color: var(--muted);
+    font-size: 0.82rem;
+    text-align: center;
+}
+
+.sync-status[hidden] {
+    display: none;
+}
+
 .icon-btn, .text-btn {
     border: 1px solid var(--line);
     background: rgba(255, 253, 249, 0.8);
@@ -1002,6 +1013,23 @@ textarea.sleep-journal {
     margin-top: 10px;
 }
 
+.backup-card {
+    margin-top: 18px;
+}
+
+.backup-card h2 {
+    margin-bottom: 6px;
+}
+
+.backup-card .hint {
+    margin-top: 0;
+}
+
+.backup-card .btn-row .btn {
+    font-size: 0.92rem;
+    padding: 12px 10px;
+}
+
 .monthly-focus:focus-visible,
 .listen-btn:focus-visible,
 .goal-level:focus-visible,
@@ -1034,6 +1062,8 @@ textarea.sleep-journal {
     .crisis,
     .no-print,
     .listen-btn,
+    .sync-status,
+    .backup-card,
     .btn,
     .text-btn {
         display: none !important;
