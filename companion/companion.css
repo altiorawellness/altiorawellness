@@ -1,16 +1,24 @@
 :root {
+    --navy-top: #174375;
     --navy: #12345B;
-    --ink: #1E2D3D;
-    --muted: #5c5348;
-    --stone: #f4efe6;
-    --stone-deep: #e8e0d2;
-    --card: #fffdf9;
-    --line: rgba(18, 52, 91, 0.12);
-    --sky: #eaf7fc;
-    --gold: #b08948;
-    --shadow: 0 12px 32px rgba(30, 45, 61, 0.08);
+    --navy-deep: #0E2949;
+    --navy-lift: #1A4C82;
+    --ink: #FFFFFF;
+    --muted: #CFE6F7;
+    --ice: #B9ECFF;
+    --stone: #0E2949;
+    --stone-deep: #0B223C;
+    --card: #143A66;
+    --card-deep: #102F53;
+    --line: rgba(255, 255, 255, 0.14);
+    --line-strong: rgba(255, 255, 255, 0.18);
+    --sky: rgba(185, 236, 255, 0.16);
+    --gold: #E8C98A;
+    --danger: #FFB4A8;
+    --shadow: 0 16px 36px rgba(6, 18, 34, 0.34);
     --radius: 20px;
     --measure: 440px;
+    --focus: #B9ECFF;
 }
 
 * {
@@ -21,11 +29,18 @@
 
 html, body {
     min-height: 100%;
+    min-height: 100dvh;
     overflow-x: hidden;
 }
 
 html {
     scroll-padding-bottom: 96px;
+    color-scheme: dark;
+    background:
+        radial-gradient(900px 420px at 50% -8%, rgba(185, 236, 255, 0.12) 0%, transparent 58%),
+        linear-gradient(180deg, var(--navy-top) 0%, var(--navy) 46%, var(--navy-deep) 100%);
+    background-attachment: fixed;
+    background-color: var(--navy-deep);
 }
 
 body {
@@ -33,9 +48,7 @@ body {
     font-size: 1.0625rem;
     color: var(--ink);
     line-height: 1.7;
-    background:
-        radial-gradient(1200px 500px at 50% -10%, #eaf7fc 0%, transparent 55%),
-        var(--stone);
+    background: transparent;
 }
 
 img {
@@ -66,7 +79,7 @@ button, input, textarea {
     align-items: center;
     gap: 10px;
     text-decoration: none;
-    color: var(--navy);
+    color: var(--ink);
     cursor: pointer;
 }
 
@@ -108,9 +121,9 @@ button, input, textarea {
 }
 
 .icon-btn, .text-btn {
-    border: 1px solid var(--line);
-    background: rgba(255, 253, 249, 0.8);
-    color: var(--navy);
+    border: 1px solid var(--line-strong);
+    background: rgba(14, 41, 73, 0.55);
+    color: var(--ink);
     border-radius: 999px;
     cursor: pointer;
 }
@@ -138,7 +151,7 @@ button, input, textarea {
 
 h1, h2, h3 {
     font-family: "Playfair Display", serif;
-    color: var(--navy);
+    color: var(--ink);
     font-weight: 600;
     line-height: 1.25;
 }
@@ -159,11 +172,12 @@ h2 {
 }
 
 .card {
-    background: var(--card);
+    background: linear-gradient(180deg, rgba(26, 76, 130, 0.92) 0%, rgba(18, 52, 91, 0.96) 100%);
     border: 1px solid var(--line);
     border-radius: var(--radius);
     box-shadow: var(--shadow);
     padding: 22px 20px;
+    color: var(--ink);
 }
 
 .card + .card,
@@ -178,7 +192,7 @@ h2 {
 label {
     display: block;
     font-weight: 700;
-    color: var(--navy);
+    color: var(--ink);
     margin: 14px 0 6px;
 }
 
@@ -189,8 +203,8 @@ input[type="date"],
 input[type="time"],
 textarea {
     width: 100%;
-    border: 1px solid #d5cbbd;
-    background: #fff;
+    border: 1px solid var(--line-strong);
+    background: var(--navy-deep);
     color: var(--ink);
     border-radius: 12px;
     padding: 12px 14px;
@@ -205,12 +219,24 @@ textarea {
 input[type="date"],
 input[type="time"] {
     width: 100%;
-    border: 1px solid #d5cbbd;
-    background: #fff;
+    border: 1px solid var(--line-strong);
+    background: var(--navy-deep);
     color: var(--ink);
     border-radius: 12px;
     padding: 12px 14px;
     font-size: 1rem;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: rgba(207, 230, 247, 0.78);
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+    filter: invert(1) brightness(1.15);
+    opacity: 0.9;
+    cursor: pointer;
 }
 
 input:focus,
@@ -223,7 +249,7 @@ button:focus-visible,
 .text-btn:focus-visible,
 .manage-sub a:focus-visible,
 .brand:focus-visible {
-    outline: 3px solid #7ec8e3;
+    outline: 3px solid var(--focus);
     outline-offset: 2px;
 }
 
@@ -233,8 +259,8 @@ button:focus-visible,
     justify-content: center;
     width: 100%;
     border: none;
-    background: var(--navy);
-    color: #fff;
+    background: var(--ice);
+    color: var(--navy-deep);
     border-radius: 999px;
     padding: 14px 18px;
     font-weight: 700;
@@ -244,22 +270,23 @@ button:focus-visible,
 }
 
 .btn:hover {
-    background: #0c2744;
+    background: #FFFFFF;
 }
 
 .btn.saved {
-    background: #0c2744;
+    background: #FFFFFF;
 }
 
 .btn.secondary {
     background: transparent;
-    color: var(--navy);
-    border: 1px solid var(--line);
+    color: var(--ink);
+    border: 1px solid var(--line-strong);
 }
 
 .btn.ghost {
     background: var(--sky);
-    color: var(--navy);
+    color: var(--ink);
+    border: 1px solid var(--line);
 }
 
 .btn-row {
@@ -274,7 +301,7 @@ button:focus-visible,
 }
 
 .error {
-    color: #8a3b32;
+    color: var(--danger);
     font-size: 0.95rem;
     margin-top: 10px;
 }
@@ -293,7 +320,7 @@ button:focus-visible,
     margin: 16px 0 2px;
     padding: 4px 0;
     font-weight: 700;
-    color: var(--navy);
+    color: var(--ink);
     cursor: pointer;
 }
 
@@ -302,11 +329,11 @@ button:focus-visible,
     height: 20px;
     margin: 0;
     flex-shrink: 0;
-    accent-color: #12345B;
+    accent-color: #B9ECFF;
 }
 
 .remember-row input[type="checkbox"]:focus-visible {
-    outline: 3px solid #7ec8e3;
+    outline: 3px solid var(--focus);
     outline-offset: 2px;
 }
 
@@ -317,9 +344,9 @@ button:focus-visible,
 }
 
 .chip {
-    border: 1px solid var(--line);
-    background: #fff;
-    color: var(--navy);
+    border: 1px solid var(--line-strong);
+    background: rgba(14, 41, 73, 0.62);
+    color: var(--ink);
     border-radius: 999px;
     padding: 10px 12px;
     font-weight: 700;
@@ -329,9 +356,9 @@ button:focus-visible,
 }
 
 .chip.selected {
-    background: var(--navy);
-    color: #fff;
-    border-color: var(--navy);
+    background: var(--ice);
+    color: var(--navy-deep);
+    border-color: var(--ice);
 }
 
 .value-pills {
@@ -343,7 +370,8 @@ button:focus-visible,
 
 .value-pills span {
     background: var(--sky);
-    color: var(--navy);
+    color: var(--ink);
+    border: 1px solid var(--line);
     border-radius: 999px;
     padding: 6px 10px;
     font-size: 0.88rem;
@@ -354,7 +382,7 @@ button:focus-visible,
     font-family: "Playfair Display", serif;
     font-size: 1.28rem;
     line-height: 1.45;
-    color: var(--navy);
+    color: var(--ink);
 }
 
 .quote-meta {
@@ -371,8 +399,8 @@ button:focus-visible,
 .choice {
     width: 100%;
     text-align: left;
-    border: 1px solid var(--line);
-    background: #fff;
+    border: 1px solid var(--line-strong);
+    background: rgba(14, 41, 73, 0.62);
     color: var(--ink);
     border-radius: 14px;
     padding: 12px 14px;
@@ -381,9 +409,9 @@ button:focus-visible,
 }
 
 .choice.selected {
-    border-color: var(--navy);
+    border-color: var(--ice);
     background: var(--sky);
-    color: var(--navy);
+    color: var(--ink);
 }
 
 .line-label {
@@ -408,7 +436,7 @@ button:focus-visible,
 }
 
 .save-status {
-    color: var(--navy);
+    color: var(--ice);
     font-weight: 700;
     font-size: 0.92rem;
     text-align: center;
@@ -419,6 +447,7 @@ button:focus-visible,
     margin-top: 6px;
     width: 18px;
     height: 18px;
+    accent-color: #B9ECFF;
 }
 
 .move.done span {
@@ -430,7 +459,7 @@ button:focus-visible,
     display: block;
     width: 100%;
     text-align: left;
-    background: var(--card);
+    background: linear-gradient(180deg, rgba(26, 76, 130, 0.92) 0%, rgba(18, 52, 91, 0.96) 100%);
     border: 1px solid var(--line);
     border-radius: var(--radius);
     padding: 18px 18px 16px;
@@ -446,21 +475,22 @@ button:focus-visible,
 .flow-card strong {
     display: block;
     font-family: "Playfair Display", serif;
-    color: var(--navy);
+    color: var(--ink);
     font-size: 1.2rem;
     margin-bottom: 4px;
 }
 
 .flow-card small {
-    color: var(--muted);
+    color: #D7EEF9;
 }
 
 .flow-card.done {
-    background: #f7f4ee;
+    background: linear-gradient(180deg, rgba(16, 47, 83, 0.96) 0%, rgba(14, 41, 73, 0.98) 100%);
 }
 
 .reanchor {
-    background: #f7f4ee;
+    background: rgba(14, 41, 73, 0.72);
+    border: 1px solid var(--line);
     border-radius: 14px;
     padding: 14px;
     margin-top: 16px;
@@ -473,17 +503,22 @@ button:focus-visible,
 .history-item {
     width: 100%;
     text-align: left;
-    background: var(--card);
+    background: linear-gradient(180deg, rgba(26, 76, 130, 0.92) 0%, rgba(18, 52, 91, 0.96) 100%);
     border: 1px solid var(--line);
     border-radius: 16px;
     padding: 14px 16px;
     margin-top: 10px;
     cursor: pointer;
+    color: var(--ink);
 }
 
 .history-item strong {
     display: block;
-    color: var(--navy);
+    color: var(--ink);
+}
+
+.history-item span {
+    color: var(--muted);
 }
 
 .history-detail p + p {
@@ -520,13 +555,13 @@ textarea.sleep-journal {
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(255, 253, 249, 0.96);
+    background: rgba(14, 41, 73, 0.94);
     border-top: 1px solid var(--line);
     display: none;
     justify-content: center;
     gap: 4px;
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-    backdrop-filter: blur(10px);
+    backdrop-filter: blur(12px);
 }
 
 .bottom-nav.visible {
@@ -549,8 +584,8 @@ textarea.sleep-journal {
 }
 
 .nav-item.active {
-    color: var(--navy);
-    background: var(--sky);
+    color: var(--navy-deep);
+    background: var(--ice);
 }
 
 .hidden {
@@ -573,7 +608,7 @@ textarea.sleep-journal {
 
 .manage-sub a:hover,
 .manage-sub a:focus-visible {
-    color: var(--navy);
+    color: var(--ink);
 }
 
 .crisis {
@@ -584,7 +619,7 @@ textarea.sleep-journal {
 }
 
 .momentum {
-    color: var(--navy);
+    color: var(--ice);
     font-weight: 700;
     margin: -8px 0 14px;
 }
@@ -594,8 +629,8 @@ textarea.sleep-journal {
     width: 100%;
     text-align: left;
     margin-top: 16px;
-    background: linear-gradient(180deg, #e7f6fc 0%, #fffdf9 100%);
-    border: 1px solid rgba(18, 52, 91, 0.16);
+    background: linear-gradient(180deg, rgba(185, 236, 255, 0.16) 0%, rgba(18, 52, 91, 0.96) 100%);
+    border: 1px solid var(--line-strong);
     border-radius: var(--radius);
     padding: 18px 18px 16px;
     box-shadow: var(--shadow);
@@ -606,13 +641,13 @@ textarea.sleep-journal {
 .reset-card strong {
     display: block;
     font-family: "Playfair Display", serif;
-    color: var(--navy);
+    color: var(--ink);
     font-size: 1.2rem;
     margin-bottom: 4px;
 }
 
 .reset-card small {
-    color: var(--muted);
+    color: #D7EEF9;
 }
 
 .mood-energy .line-label:first-child {
@@ -626,9 +661,9 @@ textarea.sleep-journal {
 }
 
 .pill {
-    border: 1px solid var(--line);
-    background: #fff;
-    color: var(--navy);
+    border: 1px solid var(--line-strong);
+    background: rgba(14, 41, 73, 0.62);
+    color: var(--ink);
     border-radius: 14px;
     padding: 8px 4px 7px;
     cursor: pointer;
@@ -650,13 +685,13 @@ textarea.sleep-journal {
 }
 
 .pill.selected {
-    background: var(--navy);
-    color: #fff;
-    border-color: var(--navy);
+    background: var(--ice);
+    color: var(--navy-deep);
+    border-color: var(--ice);
 }
 
 .pill.selected small {
-    color: #e7f6fc;
+    color: var(--navy);
 }
 
 .starter-chips {
@@ -694,14 +729,14 @@ textarea.sleep-journal {
     margin: 8px auto 12px;
     border-radius: 50%;
     background: radial-gradient(circle at 35% 30%, #ffffff 0%, #b9ecff 46%, #7ec8e3 100%);
-    box-shadow: 0 10px 28px rgba(18, 52, 91, 0.12);
+    box-shadow: 0 10px 28px rgba(6, 18, 34, 0.28);
     transform: scale(1);
     transition: transform 80ms linear;
 }
 
 .breath-phase {
     font-family: "Playfair Display", serif;
-    color: var(--navy);
+    color: var(--ink);
     font-size: 1.35rem;
 }
 
@@ -721,7 +756,7 @@ textarea.sleep-journal {
 
 .pill:focus-visible,
 .reset-card:focus-visible {
-    outline: 3px solid #7ec8e3;
+    outline: 3px solid var(--focus);
     outline-offset: 2px;
 }
 
@@ -745,7 +780,7 @@ textarea.sleep-journal {
     padding: 0;
     border: none;
     background: transparent;
-    color: var(--navy);
+    color: var(--ice);
     font-weight: 700;
     font-size: 0.95rem;
     cursor: pointer;
@@ -773,9 +808,9 @@ textarea.sleep-journal {
 
 .listen-btn {
     flex-shrink: 0;
-    border: 1px solid var(--line);
+    border: 1px solid var(--line-strong);
     background: var(--sky);
-    color: var(--navy);
+    color: var(--ink);
     border-radius: 999px;
     padding: 6px 12px;
     min-height: 36px;
@@ -785,9 +820,9 @@ textarea.sleep-journal {
 }
 
 .listen-btn.speaking {
-    background: var(--navy);
-    color: #fff;
-    border-color: var(--navy);
+    background: var(--ice);
+    color: var(--navy-deep);
+    border-color: var(--ice);
 }
 
 .weekly-banner {
@@ -807,7 +842,7 @@ textarea.sleep-journal {
 .weekly-question {
     margin-top: 14px;
     font-family: "Playfair Display", serif;
-    color: var(--navy);
+    color: var(--ink);
     font-size: 1.12rem;
     line-height: 1.4;
 }
@@ -820,7 +855,7 @@ textarea.sleep-journal {
 }
 
 .coaching-invite a {
-    color: var(--navy);
+    color: var(--ice);
     font-weight: 700;
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -838,9 +873,9 @@ textarea.sleep-journal {
 }
 
 .goal-level {
-    border: 1px solid var(--line);
-    background: #fff;
-    color: var(--navy);
+    border: 1px solid var(--line-strong);
+    background: rgba(14, 41, 73, 0.55);
+    color: var(--ink);
     border-radius: 999px;
     min-height: 42px;
     padding: 8px 6px;
@@ -850,9 +885,9 @@ textarea.sleep-journal {
 }
 
 .goal-level.selected {
-    background: var(--navy);
-    color: #fff;
-    border-color: var(--navy);
+    background: var(--ice);
+    color: var(--navy-deep);
+    border-color: var(--ice);
 }
 
 .goal-item {
@@ -873,7 +908,7 @@ textarea.sleep-journal {
 
 .goal-text {
     font-weight: 700;
-    color: var(--navy);
+    color: var(--ink);
     overflow-wrap: anywhere;
 }
 
@@ -895,9 +930,9 @@ textarea.sleep-journal {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--line);
-    background: #fff;
-    color: var(--navy);
+    border: 1px solid var(--line-strong);
+    background: rgba(14, 41, 73, 0.62);
+    color: var(--ink);
     border-radius: 999px;
     padding: 7px 11px;
     min-height: 36px;
@@ -908,7 +943,7 @@ textarea.sleep-journal {
 }
 
 .tiny-btn.danger {
-    color: #8a3b32;
+    color: var(--danger);
 }
 
 .calendar-card h2 {
@@ -925,7 +960,7 @@ textarea.sleep-journal {
 
 .cal-head strong {
     font-family: "Playfair Display", serif;
-    color: var(--navy);
+    color: var(--ink);
     font-size: 1.12rem;
 }
 
@@ -948,7 +983,7 @@ textarea.sleep-journal {
     position: relative;
     min-height: 42px;
     border: 1px solid transparent;
-    background: #fff;
+    background: rgba(14, 41, 73, 0.62);
     color: var(--ink);
     border-radius: 12px;
     font-weight: 700;
@@ -962,15 +997,15 @@ textarea.sleep-journal {
 }
 
 .cal-day.today {
-    border-color: var(--navy);
+    border-color: var(--ice);
     background: var(--sky);
-    color: var(--navy);
+    color: var(--ink);
 }
 
 .cal-day.selected {
-    background: var(--navy);
-    color: #fff;
-    border-color: var(--navy);
+    background: var(--ice);
+    color: var(--navy-deep);
+    border-color: var(--ice);
 }
 
 .cal-day .dot {
@@ -985,7 +1020,7 @@ textarea.sleep-journal {
 }
 
 .cal-day.selected .dot {
-    background: #b9ecff;
+    background: var(--navy);
 }
 
 .plan-item {
@@ -999,7 +1034,7 @@ textarea.sleep-journal {
 
 .plan-item strong {
     display: block;
-    color: var(--navy);
+    color: var(--ink);
 }
 
 .plan-item small {
@@ -1007,7 +1042,7 @@ textarea.sleep-journal {
 }
 
 .copy-status {
-    color: var(--navy);
+    color: var(--ice);
     font-weight: 700;
     text-align: center;
     margin-top: 10px;
@@ -1037,7 +1072,7 @@ textarea.sleep-journal {
 .cal-day:focus-visible,
 .cal-nav button:focus-visible,
 .coaching-invite a:focus-visible {
-    outline: 3px solid #7ec8e3;
+    outline: 3px solid var(--focus);
     outline-offset: 2px;
 }
 
@@ -1053,8 +1088,11 @@ textarea.sleep-journal {
 }
 
 @media print {
-    body {
+    html, body {
         background: #fff;
+        background-attachment: scroll;
+        color: #1E2D3D;
+        color-scheme: light;
     }
 
     .topbar,
@@ -1075,8 +1113,15 @@ textarea.sleep-journal {
     }
 
     .card {
+        background: #fff;
+        color: #1E2D3D;
         box-shadow: none;
         break-inside: avoid;
+        border-color: rgba(18, 52, 91, 0.12);
+    }
+
+    .card h1, .card h2, .card h3, .weekly-question, .quote {
+        color: #12345B;
     }
 
     .weekly-print-only {
