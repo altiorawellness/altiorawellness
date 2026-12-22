@@ -123,12 +123,20 @@
         planEditId: null,
         planDraft: { title: "", time: "", note: "" },
         listenId: null,
-        copyFlash: false
+        copyFlash: false,
+        downloadFlash: false,
+        backupFlash: ""
     };
 
     var movesSaveFlashTimer = null;
     var resetTimerInterval = null;
     var copyFlashTimer = null;
+    var downloadFlashTimer = null;
+    var backupFlashTimer = null;
+    var cloudSyncTimer = null;
+    var applyingRemote = false;
+    var cloudSyncing = false;
+    var pendingCloudSync = false;
     var GOAL_LEVELS = ["daily", "monthly", "yearly", "lifetime"];
     var GOAL_STARTERS = {
         daily: [
@@ -289,6 +297,14 @@
         return "altiora.companion.plans." + normalize(email);
     }
 
+    function tombstonesKey(email) {
+        return "altiora.companion.tombstones." + normalize(email);
+    }
+
+    function syncMetaKey(email) {
+        return "altiora.companion.syncmeta." + normalize(email);
+    }
+
     function getProfile() {
         var session = getSession();
         if (!session) return null;
@@ -301,7 +317,9 @@
     }
 
     function saveProfile(profile) {
+        profile.updatedAt = Date.now();
         writeJson(profileKey(profile.email), profile);
+        noteLocalChange();
     }
 
     function getDays() {
@@ -313,6 +331,7 @@
     function saveDays(days) {
         var session = getSession();
         writeJson(daysKey(session.email), days);
+        noteLocalChange();
     }
 
     function emptyDay() {
@@ -329,8 +348,16 @@
         return days[key] || emptyDay();
     }
 
+    function stampSection(section) {
+        if (section && typeof section === "object") {
+            section.updatedAt = Date.now();
+        }
+        return section;
+    }
+
     function saveDay(key, day) {
         var days = getDays();
+        if (day) day.updatedAt = Date.now();
         days[key] = day;
         saveDays(days);
     }
@@ -344,6 +371,7 @@
     function saveQuoteHistory(history) {
         var session = getSession();
         writeJson(quotesKey(session.email), history);
+        noteLocalChange();
     }
 
     function getDraftStore() {
@@ -382,6 +410,7 @@
         var session = getSession();
         if (!session) return;
         writeJson(goalsKey(session.email), goals);
+        noteLocalChange();
     }
 
     function getPlans() {
@@ -395,6 +424,49 @@
         var session = getSession();
         if (!session) return;
         writeJson(plansKey(session.email), plans);
+        noteLocalChange();
+    }
+
+    function emptyTombstones() {
+        return { goals: {}, plans: {} };
+    }
+
+    function getTombstones() {
+        var session = getSession();
+        if (!session) return emptyTombstones();
+        var stored = readJson(tombstonesKey(session.email), emptyTombstones());
+        return {
+            goals: stored && stored.goals && typeof stored.goals === "object" ? stored.goals : {},
+            plans: stored && stored.plans && typeof stored.plans === "object" ? stored.plans : {}
+        };
+    }
+
+    function saveTombstones(tombstones) {
+        var session = getSession();
+        if (!session) return;
+        writeJson(tombstonesKey(session.email), tombstones || emptyTombstones());
+        noteLocalChange();
+    }
+
+    function markDeleted(kind, id) {
+        if (!id) return;
+        var tombstones = getTombstones();
+        tombstones[kind] = tombstones[kind] || {};
+        tombstones[kind][id] = Date.now();
+        saveTombstones(tombstones);
+    }
+
+    function getSyncUpdatedAt() {
+        var session = getSession();
+        if (!session) return 0;
+        var meta = readJson(syncMetaKey(session.email), { updatedAt: 0 });
+        return Number(meta && meta.updatedAt) || 0;
+    }
+
+    function setSyncUpdatedAt(value) {
+        var session = getSession();
+        if (!session) return;
+        writeJson(syncMetaKey(session.email), { updatedAt: Number(value) || Date.now() });
     }
 
     function newId(prefix) {
@@ -626,7 +698,9 @@
             '<label class="remember-row"><input type="checkbox" id="remember-me" name="rememberMe"' + (rememberChecked ? " checked" : "") + "> Remember me on this device</label>" +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<button class="btn" type="submit">Enter</button>' +
-            '<p class="hint">Your reflections stay on this device. They are not sent to a server.</p>' +
+            '<p class="hint">' + (cloudConfigured()
+                ? "Your reflections stay private to your Companion. When cloud sync is on, they can follow you across your own devices."
+                : "Your reflections stay on this device. They are not sent to a server.") + "</p>" +
             "</form>";
     }
 
@@ -839,6 +913,477 @@
         return lines.join("\n");
     }
 
+    function appendIf(lines, label, value) {
+        if (!value) return;
+        lines.push(label + ": " + value);
+    }
+
+    function movesPlain(moves) {
+        if (!moves || !moves.length) return "";
+        return moves.map(function (move) {
+            return (move.done ? "[x] " : "[ ] ") + (move.text || "");
+        }).join("; ");
+    }
+
+    function weeklyReportPlainText() {
+        var summary = buildWeeklySummary();
+        var days = getDays();
+        var goals = getGoals();
+        var keys = lastSevenKeys();
+        var lines = [
+            "Altiora Companion — Weekly Summary",
+            formatLongDate(summary.from) + " – " + formatLongDate(summary.to),
+            "Exported " + todayKey(),
+            "",
+            "Overview",
+            "Days shown up: " + summary.shown + " of 7 days",
+            "Most frequent morning direction: " + (summary.direction || "Not logged this week"),
+            "Moves completed: " + summary.completed + " of " + summary.planned + " planned"
+        ];
+        if (summary.moodPattern) {
+            lines.push("Mood & Energy: " + summary.moodPattern);
+        }
+        lines.push("");
+        lines.push("Goals");
+        GOAL_LEVELS.forEach(function (level) {
+            var items = goals[level] || [];
+            var title = level.charAt(0).toUpperCase() + level.slice(1);
+            if (!items.length) {
+                lines.push(title + ": none set");
+                return;
+            }
+            lines.push(title + ":");
+            items.forEach(function (goal) {
+                lines.push("  - " + (goal.done ? "[done] " : "") + (goal.text || "") +
+                    (goal.targetDate ? " (target " + goal.targetDate + ")" : ""));
+            });
+        });
+        lines.push("");
+        lines.push("Seven-day reflections");
+        keys.forEach(function (key) {
+            var day = days[key] || emptyDay();
+            var morning = day.morning || {};
+            var midday = day.midday || {};
+            var evening = day.evening || {};
+            var sleep = day.sleep || {};
+            lines.push("");
+            lines.push(formatLongDate(key) + " (" + key + ")");
+            if (!dayHasCheckIn(day) && !(morning.moves && morning.moves.length)) {
+                lines.push("  No check-in saved.");
+                return;
+            }
+            appendIf(lines, "  Direction", morning.direction);
+            appendIf(lines, "  Morning mood & energy", moodEnergySummary(morning));
+            appendIf(lines, "  Within my control", morning.control);
+            appendIf(lines, "  To release", morning.release);
+            appendIf(lines, "  Focus", morning.focus);
+            appendIf(lines, "  Daily moves", movesPlain(morning.moves));
+            if (midday.complete) {
+                lines.push("  Midday: " + (midday.mind === "chosen" ? "Chosen" : "Autopilot") +
+                    (midday.note ? " — " + midday.note : ""));
+            }
+            appendIf(lines, "  Evening mood & energy", moodEnergySummary(evening));
+            appendIf(lines, "  Win / did well", evening.didWell);
+            appendIf(lines, "  Where it got hard", evening.slipped);
+            appendIf(lines, "  What would help next time", evening.helpNext);
+            appendIf(lines, "  Repeat", evening.repeat);
+            appendIf(lines, "  Morning goals before sleep", sleep.goalsNote);
+            appendIf(lines, "  Journal before sleep", sleep.journal);
+        });
+        lines.push("");
+        lines.push("For the week ahead:");
+        lines.push(WEEKLY_QUESTION);
+        lines.push("");
+        lines.push("Want to talk through your week with Ben?");
+        lines.push("https://altiorawellness.ca/intake.html");
+        return lines.join("\n");
+    }
+
+    function downloadWeeklySummary() {
+        downloadTextFile(
+            "altiora-weekly-summary-" + todayKey() + ".txt",
+            weeklyReportPlainText(),
+            "text/plain;charset=utf-8"
+        );
+        state.downloadFlash = true;
+        render();
+        window.clearTimeout(downloadFlashTimer);
+        downloadFlashTimer = window.setTimeout(function () {
+            state.downloadFlash = false;
+            if (state.screen === "history-weekly" || state.screen === "history") render();
+        }, 1800);
+    }
+
+    function collectBackupPayload() {
+        var session = getSession();
+        var profile = getProfile();
+        return {
+            app: "altiora-companion",
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            email: session ? session.email : "",
+            name: session ? session.name : "",
+            profile: profile,
+            days: getDays(),
+            goals: getGoals(),
+            plans: getPlans(),
+            quotes: getQuoteHistory(),
+            drafts: getDraftStore(),
+            tombstones: getTombstones()
+        };
+    }
+
+    function setBackupFlash(message) {
+        state.backupFlash = message || "";
+        window.clearTimeout(backupFlashTimer);
+        if (state.screen === "history") render();
+        if (!state.backupFlash) return;
+        backupFlashTimer = window.setTimeout(function () {
+            state.backupFlash = "";
+            if (state.screen === "history") render();
+        }, 2200);
+    }
+
+    function exportBackup() {
+        downloadTextFile(
+            "altiora-companion-backup-" + todayKey() + ".json",
+            JSON.stringify(collectBackupPayload(), null, 2),
+            "application/json;charset=utf-8"
+        );
+        setBackupFlash("Backup downloaded.");
+    }
+
+    function isPlainObject(value) {
+        return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+    }
+
+    function applyBackupPayload(payload) {
+        var session = getSession();
+        if (!session || !isPlainObject(payload)) return false;
+        applyingRemote = true;
+        try {
+            if (isPlainObject(payload.profile)) {
+                var profile = payload.profile;
+                profile.email = session.email;
+                profile.name = profile.name || session.name;
+                writeJson(profileKey(session.email), profile);
+            }
+            if (isPlainObject(payload.days)) writeJson(daysKey(session.email), payload.days);
+            if (isPlainObject(payload.goals)) writeJson(goalsKey(session.email), payload.goals);
+            if (Array.isArray(payload.plans)) writeJson(plansKey(session.email), payload.plans);
+            if (Array.isArray(payload.quotes)) writeJson(quotesKey(session.email), payload.quotes);
+            if (isPlainObject(payload.drafts)) writeJson(draftsKey(session.email), payload.drafts);
+            if (isPlainObject(payload.tombstones)) writeJson(tombstonesKey(session.email), payload.tombstones);
+            setSyncUpdatedAt(Date.now());
+        } finally {
+            applyingRemote = false;
+        }
+        noteLocalChange();
+        return true;
+    }
+
+    function importBackupFile(file) {
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+            var parsed;
+            try {
+                parsed = JSON.parse(String(reader.result || ""));
+            } catch (err) {
+                setBackupFlash("That file could not be read as a Companion backup.");
+                return;
+            }
+            if (!isPlainObject(parsed) || (parsed.app && parsed.app !== "altiora-companion")) {
+                setBackupFlash("That file is not an Altiora Companion backup.");
+                return;
+            }
+            if (!window.confirm("Restore this backup on this device? Current Companion data here will be replaced.")) {
+                return;
+            }
+            if (!applyBackupPayload(parsed)) {
+                setBackupFlash("The backup could not be restored.");
+                return;
+            }
+            state.screen = "history";
+            setBackupFlash("Backup restored.");
+        };
+        reader.onerror = function () {
+            setBackupFlash("That file could not be read as a Companion backup.");
+        };
+        reader.readAsText(file);
+    }
+
+    function backupCardHtml() {
+        return '<div class="card backup-card">' +
+            "<h2>Export / Import Backup (.json)</h2>" +
+            '<p class="hint">Download a full copy of your Companion data, or restore from a backup file. This stays under your control.</p>' +
+            '<div class="btn-row">' +
+            '<button class="btn secondary" type="button" data-action="export-backup">Export backup</button>' +
+            '<button class="btn secondary" type="button" data-action="import-backup">Import backup</button>' +
+            "</div>" +
+            '<input class="hidden" id="backup-file" type="file" accept="application/json,.json">' +
+            (state.backupFlash ? '<p class="copy-status" role="status">' + escapeHtml(state.backupFlash) + "</p>" : "") +
+            "</div>";
+    }
+
+    function sectionTime(section) {
+        if (!section || typeof section !== "object") return 0;
+        return Number(section.updatedAt || section.savedAt || section.movesSavedAt || 0);
+    }
+
+    function mergeSection(localSection, remoteSection) {
+        if (!localSection) return remoteSection || null;
+        if (!remoteSection) return localSection;
+        return sectionTime(remoteSection) > sectionTime(localSection) ? remoteSection : localSection;
+    }
+
+    function mergeDayRecords(localDay, remoteDay) {
+        var local = localDay || emptyDay();
+        var remote = remoteDay || emptyDay();
+        var merged = emptyDay();
+        merged.morning = mergeSection(local.morning, remote.morning);
+        merged.midday = mergeSection(local.midday, remote.midday);
+        merged.evening = mergeSection(local.evening, remote.evening);
+        merged.sleep = mergeSection(local.sleep, remote.sleep);
+        merged.todayQuote = sectionTime(remote) > sectionTime(local)
+            ? (remote.todayQuote || local.todayQuote || null)
+            : (local.todayQuote || remote.todayQuote || null);
+        merged.updatedAt = Math.max(Number(local.updatedAt) || 0, Number(remote.updatedAt) || 0);
+        return merged;
+    }
+
+    function itemTime(item) {
+        if (!item) return 0;
+        return Number(item.updatedAt || item.createdAt || 0);
+    }
+
+    function mergeTombstoneMaps(localMap, remoteMap) {
+        var merged = {};
+        [localMap || {}, remoteMap || {}].forEach(function (map) {
+            Object.keys(map).forEach(function (id) {
+                merged[id] = Math.max(Number(merged[id]) || 0, Number(map[id]) || 0);
+            });
+        });
+        return merged;
+    }
+
+    function mergeItemLists(localList, remoteList, tombstones) {
+        var byId = {};
+        (localList || []).concat(remoteList || []).forEach(function (item) {
+            if (!item || !item.id) return;
+            var deletedAt = Number((tombstones || {})[item.id]) || 0;
+            if (deletedAt && deletedAt >= itemTime(item)) return;
+            if (!byId[item.id] || itemTime(item) >= itemTime(byId[item.id])) {
+                byId[item.id] = item;
+            }
+        });
+        return Object.keys(byId).map(function (id) { return byId[id]; });
+    }
+
+    function mergeGoals(localGoals, remoteGoals, tombstones) {
+        var merged = emptyGoals();
+        GOAL_LEVELS.forEach(function (level) {
+            merged[level] = mergeItemLists(
+                localGoals && localGoals[level],
+                remoteGoals && remoteGoals[level],
+                tombstones
+            );
+        });
+        return merged;
+    }
+
+    function mergeQuotes(localQuotes, remoteQuotes) {
+        var seen = {};
+        var merged = [];
+        (localQuotes || []).concat(remoteQuotes || []).forEach(function (entry) {
+            if (!entry) return;
+            var key = String(entry.id || "") + "|" + String(entry.at || "") + "|" + String(entry.text || "");
+            if (seen[key]) return;
+            seen[key] = true;
+            merged.push(entry);
+        });
+        merged.sort(function (a, b) { return (Number(a.at) || 0) - (Number(b.at) || 0); });
+        return merged.slice(-80);
+    }
+
+    function mergeProfiles(localProfile, remoteProfile) {
+        if (!localProfile) return remoteProfile || null;
+        if (!remoteProfile) return localProfile;
+        return (Number(remoteProfile.updatedAt) || 0) > (Number(localProfile.updatedAt) || 0)
+            ? remoteProfile
+            : localProfile;
+    }
+
+    function collectSyncPayload() {
+        return {
+            version: 1,
+            updatedAt: getSyncUpdatedAt() || Date.now(),
+            profile: getProfile(),
+            days: getDays(),
+            goals: getGoals(),
+            plans: getPlans(),
+            quotes: getQuoteHistory(),
+            tombstones: getTombstones()
+        };
+    }
+
+    function mergeSyncPayload(localPayload, remotePayload) {
+        var local = localPayload || collectSyncPayload();
+        var remote = remotePayload && typeof remotePayload === "object" ? remotePayload : {};
+        var tombstones = {
+            goals: mergeTombstoneMaps(local.tombstones && local.tombstones.goals, remote.tombstones && remote.tombstones.goals),
+            plans: mergeTombstoneMaps(local.tombstones && local.tombstones.plans, remote.tombstones && remote.tombstones.plans)
+        };
+        var days = {};
+        var localDays = isPlainObject(local.days) ? local.days : {};
+        var remoteDays = isPlainObject(remote.days) ? remote.days : {};
+        Object.keys(localDays).concat(Object.keys(remoteDays)).forEach(function (key) {
+            if (days[key]) return;
+            days[key] = mergeDayRecords(localDays[key], remoteDays[key]);
+        });
+        return {
+            version: 1,
+            updatedAt: Date.now(),
+            profile: mergeProfiles(local.profile, remote.profile),
+            days: days,
+            goals: mergeGoals(local.goals, remote.goals, tombstones.goals),
+            plans: mergeItemLists(local.plans, remote.plans, tombstones.plans),
+            quotes: mergeQuotes(local.quotes, remote.quotes),
+            tombstones: tombstones
+        };
+    }
+
+    function applySyncPayload(payload) {
+        var session = getSession();
+        if (!session || !payload) return;
+        applyingRemote = true;
+        try {
+            if (payload.profile) {
+                payload.profile.email = session.email;
+                writeJson(profileKey(session.email), payload.profile);
+            }
+            writeJson(daysKey(session.email), payload.days || {});
+            writeJson(goalsKey(session.email), payload.goals || emptyGoals());
+            writeJson(plansKey(session.email), payload.plans || []);
+            writeJson(quotesKey(session.email), payload.quotes || []);
+            writeJson(tombstonesKey(session.email), payload.tombstones || emptyTombstones());
+            setSyncUpdatedAt(payload.updatedAt || Date.now());
+        } finally {
+            applyingRemote = false;
+        }
+    }
+
+    function payloadsDiffer(a, b) {
+        try {
+            return JSON.stringify(a) !== JSON.stringify(b);
+        } catch (err) {
+            return true;
+        }
+    }
+
+    function cloudConfigured() {
+        return Boolean(window.AltioraCloud && window.AltioraCloud.isConfigured());
+    }
+
+    function syncStatusLabel() {
+        if (window.AltioraCloud && typeof window.AltioraCloud.status === "function") {
+            return window.AltioraCloud.status().label;
+        }
+        return "Saved on this device";
+    }
+
+    function paintSyncStatus() {
+        var el = document.getElementById("sync-status");
+        if (!el) return;
+        var session = getSession();
+        if (!session) {
+            el.hidden = true;
+            el.textContent = "";
+            return;
+        }
+        el.hidden = false;
+        el.textContent = syncStatusLabel();
+    }
+
+    function noteLocalChange() {
+        if (applyingRemote) return;
+        setSyncUpdatedAt(Date.now());
+        paintSyncStatus();
+        scheduleCloudSync();
+    }
+
+    function scheduleCloudSync() {
+        paintSyncStatus();
+        if (!cloudConfigured()) return;
+        window.clearTimeout(cloudSyncTimer);
+        cloudSyncTimer = window.setTimeout(function () {
+            runCloudSync();
+        }, 700);
+    }
+
+    function runCloudSync() {
+        var session = getSession();
+        if (!session || !cloudConfigured()) {
+            paintSyncStatus();
+            return Promise.resolve();
+        }
+        if (cloudSyncing) {
+            pendingCloudSync = true;
+            return Promise.resolve();
+        }
+        cloudSyncing = true;
+        paintSyncStatus();
+        return window.AltioraCloud.clientKey(session.email, session.code).then(function (key) {
+            return window.AltioraCloud.pull(key).then(function (remote) {
+                var local = collectSyncPayload();
+                var remotePayload = remote && remote.payload ? remote.payload : null;
+                var merged = mergeSyncPayload(local, remotePayload);
+                var changed = payloadsDiffer(
+                    {
+                        profile: local.profile,
+                        days: local.days,
+                        goals: local.goals,
+                        plans: local.plans,
+                        quotes: local.quotes,
+                        tombstones: local.tombstones
+                    },
+                    {
+                        profile: merged.profile,
+                        days: merged.days,
+                        goals: merged.goals,
+                        plans: merged.plans,
+                        quotes: merged.quotes,
+                        tombstones: merged.tombstones
+                    }
+                );
+                if (changed) applySyncPayload(merged);
+                var revision = remote && remote.revision ? Number(remote.revision) : 0;
+                return window.AltioraCloud.push(key, merged, merged.updatedAt, revision).then(function (result) {
+                    if (result && result.conflict) {
+                        var retryMerged = mergeSyncPayload(collectSyncPayload(), result.payload);
+                        applySyncPayload(retryMerged);
+                        return window.AltioraCloud.push(key, retryMerged, retryMerged.updatedAt, Number(result.revision) || 0);
+                    }
+                    return result;
+                }).then(function () {
+                    if (changed && ["today", "goals", "history", "history-detail", "history-weekly", "values"].indexOf(state.screen) !== -1) {
+                        render();
+                    } else {
+                        paintSyncStatus();
+                    }
+                });
+            });
+        }).catch(function () {
+            paintSyncStatus();
+        }).then(function () {
+            cloudSyncing = false;
+            if (pendingCloudSync) {
+                pendingCloudSync = false;
+                scheduleCloudSync();
+            }
+        });
+    }
+
     function weeklySummaryBodyHtml(summary) {
         return '<div class="weekly-stats">' +
             "<p><strong>Days shown up.</strong> " + summary.shown + " of 7 days</p>" +
@@ -959,6 +1504,20 @@
 
     function downloadIcs(filename, ics) {
         var blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(function () {
+            URL.revokeObjectURL(url);
+        }, 1000);
+    }
+
+    function downloadTextFile(filename, text, mime) {
+        var blob = new Blob([text], { type: mime || "text/plain;charset=utf-8" });
         var url = URL.createObjectURL(blob);
         var link = document.createElement("a");
         link.href = url;
@@ -1286,6 +1845,7 @@
         if (state.draft.quote) return state.draft.quote;
         var quote = pickQuote(profile.values);
         day.todayQuote = quote;
+        day.updatedAt = Date.now();
         saveDay(key, day);
         return quote;
     }
@@ -1797,7 +2357,9 @@
         viewEl.innerHTML =
             '<p class="kicker">Past days</p>' +
             "<h1>A quiet log for coaching.</h1>" +
-            '<p class="lead">These notes stay on this device. Bring patterns, not perfection, to your sessions with Ben.</p>' +
+            '<p class="lead">' + (cloudConfigured()
+                ? "Bring patterns, not perfection, to your sessions with Ben."
+                : "These notes stay on this device. Bring patterns, not perfection, to your sessions with Ben.") + "</p>" +
             '<div class="card weekly-banner">' +
             "<h2>Weekly Summary</h2>" +
             "<p>Last 7 days · " + summary.shown + " of 7 days shown up</p>" +
@@ -1819,7 +2381,8 @@
                     "<strong>" + escapeHtml(formatLongDate(key)) + "</strong>" +
                     "<span>" + escapeHtml(bits.join(" · ") || "Notes saved") + "</span>" +
                     "</button>";
-            }).join("") : '<div class="card"><p>No days saved yet. Begin with this morning, or return this evening.</p></div>');
+            }).join("") : '<div class="card"><p>No days saved yet. Begin with this morning, or return this evening.</p></div>') +
+            backupCardHtml();
     }
 
     function optionalHistoryLine(label, value) {
@@ -1872,8 +2435,10 @@
             "</div>" +
             '<div class="no-print">' +
             '<button class="btn" type="button" data-action="copy-weekly">' + (state.copyFlash ? "Copied ✓" : "Copy Summary") + "</button>" +
+            '<button class="btn secondary" type="button" data-action="download-weekly">' + (state.downloadFlash ? "Downloaded ✓" : "Download Summary") + "</button>" +
             '<button class="btn secondary" type="button" data-action="print-weekly">Print / Save PDF</button>' +
             (state.copyFlash ? '<p class="copy-status" role="status">Summary copied.</p>' : "") +
+            (state.downloadFlash ? '<p class="copy-status" role="status">Weekly summary downloaded.</p>' : "") +
             '<button class="btn secondary" type="button" data-nav="history">Back to history</button>' +
             "</div>";
     }
@@ -1906,6 +2471,7 @@
         var profile = session ? getProfile() : null;
         renderTopActions(session);
         renderNav(session, profile);
+        paintSyncStatus();
 
         if (!session) {
             renderGate();
@@ -1976,6 +2542,7 @@
         });
 
         day.morning.movesSavedAt = Date.now();
+        stampSection(day.morning);
         saveDay(key, day);
         state.movesSaveFlash = true;
         render();
@@ -2054,6 +2621,7 @@
             state.screen = profile.onboarded ? "today" : "onboarding";
             state.selectedValues = profile.values.slice();
             render();
+            runCloudSync();
             return;
         }
 
@@ -2076,7 +2644,7 @@
             }
             var key = todayKey();
             var day = getDay(key);
-            day.morning = {
+            day.morning = stampSection({
                 complete: true,
                 ready: state.draft.ready,
                 quote: state.draft.ready === "not-yet" ? null : (state.draft.quote || day.todayQuote || null),
@@ -2087,7 +2655,7 @@
                 moves: moves,
                 mood: state.draft.mood || "",
                 energy: state.draft.energy || ""
-            };
+            });
             saveDay(key, day);
             clearFlowDraft("morning");
             state.draft = {};
@@ -2107,11 +2675,11 @@
             }
             var middayKey = todayKey();
             var middayDay = getDay(middayKey);
-            middayDay.midday = {
+            middayDay.midday = stampSection({
                 complete: true,
                 mind: state.draft.mind,
                 note: form.note.value.trim()
-            };
+            });
             saveDay(middayKey, middayDay);
             clearFlowDraft("midday");
             state.draft = {};
@@ -2123,7 +2691,7 @@
             event.preventDefault();
             var eveningKey = todayKey();
             var eveningDay = getDay(eveningKey);
-            eveningDay.evening = {
+            eveningDay.evening = stampSection({
                 complete: true,
                 didWell: form.didWell.value.trim(),
                 slipped: form.slipped.value.trim(),
@@ -2131,7 +2699,7 @@
                 helpNext: form.helpNext.value.trim(),
                 mood: state.draft.mood || "",
                 energy: state.draft.energy || ""
-            };
+            });
             saveDay(eveningKey, eveningDay);
             clearFlowDraft("evening");
             state.draft = {};
@@ -2150,12 +2718,13 @@
                     sleepDay.morning.moves[index].done = Boolean(input.checked);
                 }
             });
-            sleepDay.sleep = {
+            if (sleepDay.morning) stampSection(sleepDay.morning);
+            sleepDay.sleep = stampSection({
                 complete: true,
                 savedAt: Date.now(),
                 goalsNote: form.goalsNote.value.trim(),
                 journal: form.journal.value.trim()
-            };
+            });
             saveDay(sleepKey, sleepDay);
             clearFlowDraft("sleep");
             state.draft = {};
@@ -2183,7 +2752,8 @@
                         text: text,
                         done: Boolean(goal.done),
                         targetDate: targetDate || "",
-                        createdAt: goal.createdAt
+                        createdAt: goal.createdAt,
+                        updatedAt: Date.now()
                     };
                 });
             } else {
@@ -2192,7 +2762,8 @@
                     text: text,
                     done: false,
                     targetDate: targetDate || "",
-                    createdAt: Date.now()
+                    createdAt: Date.now(),
+                    updatedAt: Date.now()
                 });
             }
             saveGoals(goals);
@@ -2228,7 +2799,8 @@
                         title: payload.title,
                         time: payload.time,
                         note: payload.note,
-                        createdAt: plan.createdAt
+                        createdAt: plan.createdAt,
+                        updatedAt: Date.now()
                     };
                 });
             } else {
@@ -2238,7 +2810,8 @@
                     title: payload.title,
                     time: payload.time,
                     note: payload.note,
-                    createdAt: Date.now()
+                    createdAt: Date.now(),
+                    updatedAt: Date.now()
                 });
             }
             savePlans(plans);
@@ -2301,6 +2874,7 @@
                 goalStore[goalLevel] = goalStore[goalLevel].map(function (goal) {
                     if (goal.id !== goalId) return goal;
                     goal.done = !goal.done;
+                    goal.updatedAt = Date.now();
                     return goal;
                 });
                 saveGoals(goalStore);
@@ -2309,6 +2883,7 @@
                     return goal.id !== goalId;
                 });
                 saveGoals(goalStore);
+                markDeleted("goals", goalId);
                 if (state.goalEditId === goalId) {
                     state.goalEditId = null;
                     state.goalDraft = { text: "", targetDate: "" };
@@ -2349,6 +2924,7 @@
             var planId = target.getAttribute("data-plan-edit") || target.getAttribute("data-plan-remove");
             if (target.hasAttribute("data-plan-remove")) {
                 savePlans(getPlans().filter(function (plan) { return plan.id !== planId; }));
+                markDeleted("plans", planId);
                 if (state.planEditId === planId) {
                     state.planEditId = null;
                     state.planDraft = { title: "", time: "", note: "" };
@@ -2432,8 +3008,15 @@
                 setScreen("history-weekly");
             } else if (action === "copy-weekly") {
                 copyWeeklySummary();
+            } else if (action === "download-weekly") {
+                downloadWeeklySummary();
             } else if (action === "print-weekly") {
                 window.print();
+            } else if (action === "export-backup") {
+                exportBackup();
+            } else if (action === "import-backup") {
+                var backupInput = document.getElementById("backup-file");
+                if (backupInput) backupInput.click();
             } else if (action === "cancel-goal-edit") {
                 state.goalEditId = null;
                 state.goalDraft = { text: "", targetDate: "" };
@@ -2588,6 +3171,12 @@
             }
             return;
         }
+        if (input.id === "backup-file") {
+            var file = input.files && input.files[0];
+            input.value = "";
+            importBackupFile(file);
+            return;
+        }
         if (!input.matches("[data-move]")) return;
         if (state.screen === "sleep") captureSleepDraft();
         var key = todayKey();
@@ -2595,6 +3184,7 @@
         if (!day.morning || !day.morning.moves) return;
         var index = Number(input.getAttribute("data-move"));
         day.morning.moves[index].done = input.checked;
+        stampSection(day.morning);
         saveDay(key, day);
         render();
     });
@@ -2602,9 +3192,21 @@
     window.addEventListener("pagehide", persistCurrentDraft);
     window.addEventListener("beforeunload", persistCurrentDraft);
 
+    if (window.AltioraCloud && typeof window.AltioraCloud.onStatus === "function") {
+        window.AltioraCloud.onStatus(function () {
+            paintSyncStatus();
+        });
+    }
+
+    window.addEventListener("online", function () {
+        if (getSession()) runCloudSync();
+        else paintSyncStatus();
+    });
+    window.addEventListener("offline", paintSyncStatus);
+
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=11", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=12", { scope: "./" }).catch(function () {});
         });
     }
 
@@ -2614,4 +3216,7 @@
         state.screen = profile && profile.onboarded ? "today" : "onboarding";
     }
     render();
+    if (session && findClient(session.email, session.code)) {
+        runCloudSync();
+    }
 })();
