@@ -847,6 +847,117 @@ textarea.sleep-journal {
     line-height: 1.4;
 }
 
+.weekly-why {
+    margin: 0 0 14px;
+    color: var(--ink);
+}
+
+.my-why-card {
+    margin-bottom: 22px;
+}
+
+.my-why-card h2 {
+    margin-bottom: 8px;
+}
+
+.my-why-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.my-why-head h2 {
+    margin-bottom: 0;
+}
+
+.my-why-prompt {
+    color: var(--muted);
+    margin-bottom: 12px;
+}
+
+.my-why-card textarea {
+    min-height: 108px;
+}
+
+.my-why-text {
+    margin: 12px 0 0;
+    color: var(--ink);
+    font-size: 1.08rem;
+    line-height: 1.65;
+    white-space: pre-wrap;
+}
+
+.my-why-edit {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.my-why-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 4px;
+}
+
+.my-why-save {
+    width: auto;
+    min-width: 112px;
+    margin-top: 14px;
+    padding: 10px 18px;
+    font-size: 0.95rem;
+}
+
+.share-week-btn {
+    margin-top: 18px;
+}
+
+.share-privacy {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 0.92rem;
+    text-align: center;
+}
+
+.share-toast {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    background: rgba(14, 41, 73, 0.55);
+    color: var(--ice);
+    font-weight: 700;
+    text-align: center;
+}
+
+.coaching-bridge {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 0.95rem;
+    text-align: center;
+}
+
+.coaching-bridge a {
+    color: var(--ice);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
 .coaching-invite {
     margin-top: 18px;
     text-align: center;
@@ -1071,7 +1182,9 @@ textarea.sleep-journal {
 .tiny-btn:focus-visible,
 .cal-day:focus-visible,
 .cal-nav button:focus-visible,
-.coaching-invite a:focus-visible {
+.coaching-invite a:focus-visible,
+.coaching-bridge a:focus-visible,
+.my-why-edit:focus-visible {
     outline: 3px solid var(--focus);
     outline-offset: 2px;
 }

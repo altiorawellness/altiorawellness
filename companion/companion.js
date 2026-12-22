@@ -125,7 +125,10 @@
         listenId: null,
         copyFlash: false,
         downloadFlash: false,
-        backupFlash: ""
+        backupFlash: "",
+        myWhyEditing: false,
+        myWhyDraft: "",
+        shareFlash: ""
     };
 
     var movesSaveFlashTimer = null;
@@ -133,7 +136,11 @@
     var copyFlashTimer = null;
     var downloadFlashTimer = null;
     var backupFlashTimer = null;
+    var shareFlashTimer = null;
     var cloudSyncTimer = null;
+    var MAILTO_URL_LIMIT = 1800;
+    var SHARE_EMAIL = "info@altiorawellness.ca";
+    var MY_WHY_MAX = 400;
     var applyingRemote = false;
     var cloudSyncing = false;
     var pendingCloudSync = false;
@@ -312,8 +319,21 @@
             name: session.name,
             email: session.email,
             values: [],
-            onboarded: false
+            onboarded: false,
+            myWhy: ""
         });
+    }
+
+    function getMyWhy(profile) {
+        var source = profile || getProfile();
+        return String((source && source.myWhy) || "").trim();
+    }
+
+    function saveMyWhy(text) {
+        var profile = getProfile();
+        if (!profile) return;
+        profile.myWhy = String(text || "").trim().slice(0, MY_WHY_MAX);
+        saveProfile(profile);
     }
 
     function saveProfile(profile) {
@@ -896,11 +916,18 @@
         var lines = [
             "Altiora Companion — Weekly Summary",
             formatLongDate(summary.from) + " – " + formatLongDate(summary.to),
-            "",
+            ""
+        ];
+        var myWhy = getMyWhy();
+        if (myWhy) {
+            lines.push("My why: " + myWhy);
+            lines.push("");
+        }
+        lines.push(
             "Days shown up: " + summary.shown + " of 7 days",
             "Most frequent morning direction: " + (summary.direction || "Not logged this week"),
             "Moves completed: " + summary.completed + " of " + summary.planned + " planned"
-        ];
+        );
         if (summary.moodPattern) {
             lines.push("Mood & Energy: " + summary.moodPattern);
         }
@@ -934,12 +961,19 @@
             "Altiora Companion — Weekly Summary",
             formatLongDate(summary.from) + " – " + formatLongDate(summary.to),
             "Exported " + todayKey(),
-            "",
+            ""
+        ];
+        var myWhy = getMyWhy();
+        if (myWhy) {
+            lines.push("My why: " + myWhy);
+            lines.push("");
+        }
+        lines.push(
             "Overview",
             "Days shown up: " + summary.shown + " of 7 days",
             "Most frequent morning direction: " + (summary.direction || "Not logged this week"),
             "Moves completed: " + summary.completed + " of " + summary.planned + " planned"
-        ];
+        );
         if (summary.moodPattern) {
             lines.push("Mood & Energy: " + summary.moodPattern);
         }
@@ -1209,9 +1243,14 @@
     function mergeProfiles(localProfile, remoteProfile) {
         if (!localProfile) return remoteProfile || null;
         if (!remoteProfile) return localProfile;
-        return (Number(remoteProfile.updatedAt) || 0) > (Number(localProfile.updatedAt) || 0)
+        var winner = (Number(remoteProfile.updatedAt) || 0) > (Number(localProfile.updatedAt) || 0)
             ? remoteProfile
             : localProfile;
+        var other = winner === remoteProfile ? localProfile : remoteProfile;
+        if (!String(winner.myWhy || "").trim() && String(other.myWhy || "").trim()) {
+            winner = Object.assign({}, winner, { myWhy: String(other.myWhy).trim() });
+        }
+        return winner;
     }
 
     function collectSyncPayload() {
@@ -1385,7 +1424,9 @@
     }
 
     function weeklySummaryBodyHtml(summary) {
-        return '<div class="weekly-stats">' +
+        var myWhy = getMyWhy();
+        return (myWhy ? '<p class="weekly-why"><strong>My why.</strong> ' + escapeHtml(myWhy) + "</p>" : "") +
+            '<div class="weekly-stats">' +
             "<p><strong>Days shown up.</strong> " + summary.shown + " of 7 days</p>" +
             "<p><strong>Most frequent morning direction.</strong> " + escapeHtml(summary.direction || "Not logged this week") + "</p>" +
             "<p><strong>Moves completed.</strong> " + summary.completed + " of " + summary.planned + " planned</p>" +
@@ -1396,6 +1437,104 @@
 
     function coachingInviteHtml() {
         return '<p class="coaching-invite"><a href="https://altiorawellness.ca/intake.html" target="_blank" rel="noopener noreferrer">Want to talk through your week with Ben?</a></p>';
+    }
+
+    function coachingBridgeHtml() {
+        return '<p class="coaching-bridge">Want to talk through your week 1-on-1? <a href="https://altiorawellness.ca/intake.html" target="_blank" rel="noopener">Book a coaching session with Ben</a></p>';
+    }
+
+    function myWhyCardHtml(profile) {
+        var saved = getMyWhy(profile);
+        var editing = Boolean(state.myWhyEditing) || !saved;
+        if (!editing) {
+            return '<div class="card my-why-card">' +
+                '<div class="my-why-head">' +
+                "<h2>My why</h2>" +
+                '<button class="text-btn my-why-edit" type="button" data-action="edit-my-why">Edit</button>' +
+                "</div>" +
+                '<p class="my-why-text">' + escapeHtml(saved) + "</p>" +
+                "</div>";
+        }
+        var draft = state.myWhyDraft != null && state.myWhyDraft !== ""
+            ? state.myWhyDraft
+            : saved;
+        return '<div class="card my-why-card">' +
+            "<h2>My why</h2>" +
+            '<p class="my-why-prompt">Why are you showing up right now?</p>' +
+            '<label class="sr-only" for="my-why-text">My why</label>' +
+            '<textarea id="my-why-text" name="myWhy" maxlength="' + MY_WHY_MAX + '" placeholder="e.g., To stay clear-headed, keep my word to myself, and show up steady for the people I love.">' +
+            escapeHtml(draft) +
+            "</textarea>" +
+            '<div class="my-why-actions">' +
+            '<button class="btn secondary my-why-save" type="button" data-action="save-my-why">Save</button>' +
+            (saved ? '<button class="text-btn" type="button" data-action="cancel-my-why">Cancel</button>' : "") +
+            "</div>" +
+            "</div>";
+    }
+
+    function weeklyDateRange(summary) {
+        return formatLongDate(summary.from) + " – " + formatLongDate(summary.to);
+    }
+
+    function weeklyShareBody() {
+        return weeklyReportPlainText();
+    }
+
+    function mailtoUrl(subject, body) {
+        return "mailto:" + SHARE_EMAIL +
+            "?subject=" + encodeURIComponent(subject) +
+            "&body=" + encodeURIComponent(body);
+    }
+
+    function setShareFlash(message) {
+        state.shareFlash = message || "";
+        window.clearTimeout(shareFlashTimer);
+        if (state.screen === "history-weekly") render();
+        if (!state.shareFlash) return;
+        shareFlashTimer = window.setTimeout(function () {
+            state.shareFlash = "";
+            if (state.screen === "history-weekly") render();
+        }, 4200);
+    }
+
+    function copyTextQuietly(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(text).catch(function () {
+                fallbackCopy(text);
+            });
+        }
+        fallbackCopy(text);
+        return Promise.resolve();
+    }
+
+    function openMailto(url) {
+        var link = document.createElement("a");
+        link.href = url;
+        link.rel = "noopener";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    function shareWeekWithBen() {
+        var session = getSession();
+        var profile = getProfile() || {};
+        var summary = buildWeeklySummary();
+        var name = String((profile && profile.name) || (session && session.name) || "Client").trim() || "Client";
+        var subject = "Weekly Companion Reflection — " + name + " (" + weeklyDateRange(summary) + ")";
+        var body = weeklyShareBody();
+        var fullUrl = mailtoUrl(subject, body);
+
+        if (fullUrl.length > MAILTO_URL_LIMIT) {
+            copyTextQuietly(body).then(function () {
+                openMailto(mailtoUrl(subject, "I copied my full weekly summary—pasting it below."));
+                setShareFlash("Opened email to Ben (and copied your full summary to clipboard just in case).");
+            });
+            return;
+        }
+
+        openMailto(fullUrl);
+        setShareFlash("Opened email to Ben with your weekly summary.");
     }
 
     function copyWeeklySummary() {
@@ -1924,7 +2063,9 @@
         var helpNext = document.getElementById("help-next");
         var goalsNote = document.getElementById("sleep-goals-note");
         var journal = document.getElementById("sleep-journal");
+        var myWhy = document.getElementById("my-why-text");
 
+        if (myWhy) state.myWhyDraft = myWhy.value;
         if (control) state.draft.control = control.value;
         if (release) state.draft.release = release.value;
         if (focus) state.draft.focus = focus.value;
@@ -1972,6 +2113,7 @@
         if (state.morningStep === "greeting") {
             viewEl.innerHTML =
                 '<p class="kicker">Morning</p>' +
+                myWhyCardHtml(profile) +
                 listenHeading("h1", "Are you ready to step into today aligned with these values?", "morning-ready", "Are you ready to step into today aligned with these values?") +
                 monthlyFocusHtml() +
                 '<div class="value-pills">' + profile.values.map(function (value) {
@@ -2086,6 +2228,7 @@
         var moodLine = moodEnergySummary(morning);
         viewEl.innerHTML =
             '<p class="kicker">Morning</p>' +
+            myWhyCardHtml(getProfile()) +
             "<h1>Today already has a direction.</h1>" +
             '<div class="card">' +
             (moodLine ? "<p><strong>Mood &amp; energy.</strong> " + escapeHtml(moodLine) + "</p>" : "") +
@@ -2437,8 +2580,12 @@
             '<button class="btn" type="button" data-action="copy-weekly">' + (state.copyFlash ? "Copied ✓" : "Copy Summary") + "</button>" +
             '<button class="btn secondary" type="button" data-action="download-weekly">' + (state.downloadFlash ? "Downloaded ✓" : "Download Summary") + "</button>" +
             '<button class="btn secondary" type="button" data-action="print-weekly">Print / Save PDF</button>' +
+            '<button class="btn share-week-btn" type="button" data-action="share-week">Share my week with Ben</button>' +
+            '<p class="share-privacy">Private by default—nothing is ever shared unless you tap Share.</p>' +
             (state.copyFlash ? '<p class="copy-status" role="status">Summary copied.</p>' : "") +
             (state.downloadFlash ? '<p class="copy-status" role="status">Weekly summary downloaded.</p>' : "") +
+            (state.shareFlash ? '<p class="share-toast" role="status">' + escapeHtml(state.shareFlash) + "</p>" : "") +
+            coachingBridgeHtml() +
             '<button class="btn secondary" type="button" data-nav="history">Back to history</button>' +
             "</div>";
     }
@@ -3012,6 +3159,31 @@
                 downloadWeeklySummary();
             } else if (action === "print-weekly") {
                 window.print();
+            } else if (action === "share-week") {
+                shareWeekWithBen();
+            } else if (action === "save-my-why") {
+                var whyField = document.getElementById("my-why-text");
+                var whyText = whyField ? whyField.value.trim() : String(state.myWhyDraft || "").trim();
+                if (!whyText) {
+                    state.myWhyEditing = true;
+                    state.myWhyDraft = "";
+                    render();
+                    return;
+                }
+                saveMyWhy(whyText);
+                state.myWhyEditing = false;
+                state.myWhyDraft = "";
+                render();
+            } else if (action === "edit-my-why") {
+                state.myWhyEditing = true;
+                state.myWhyDraft = getMyWhy();
+                render();
+                var editField = document.getElementById("my-why-text");
+                if (editField) editField.focus();
+            } else if (action === "cancel-my-why") {
+                state.myWhyEditing = false;
+                state.myWhyDraft = "";
+                render();
             } else if (action === "export-backup") {
                 exportBackup();
             } else if (action === "import-backup") {
@@ -3206,7 +3378,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=14", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=15", { scope: "./" }).catch(function () {});
         });
     }
 
