@@ -29,13 +29,18 @@
 
 html, body {
     min-height: 100%;
+    min-height: 100dvh;
     overflow-x: hidden;
 }
 
 html {
     scroll-padding-bottom: 96px;
     color-scheme: dark;
-    background: var(--navy-top);
+    background:
+        radial-gradient(900px 420px at 50% -8%, rgba(185, 236, 255, 0.12) 0%, transparent 58%),
+        linear-gradient(180deg, var(--navy-top) 0%, var(--navy) 46%, var(--navy-deep) 100%);
+    background-attachment: fixed;
+    background-color: var(--navy-deep);
 }
 
 body {
@@ -43,10 +48,7 @@ body {
     font-size: 1.0625rem;
     color: var(--ink);
     line-height: 1.7;
-    background:
-        radial-gradient(900px 420px at 50% -8%, rgba(185, 236, 255, 0.12) 0%, transparent 58%),
-        linear-gradient(180deg, var(--navy-top) 0%, var(--navy) 46%, var(--navy-deep) 100%);
-    background-attachment: fixed;
+    background: transparent;
 }
 
 img {
@@ -479,7 +481,7 @@ button:focus-visible,
 }
 
 .flow-card small {
-    color: var(--muted);
+    color: #D7EEF9;
 }
 
 .flow-card.done {
@@ -645,7 +647,7 @@ textarea.sleep-journal {
 }
 
 .reset-card small {
-    color: var(--muted);
+    color: #D7EEF9;
 }
 
 .mood-energy .line-label:first-child {
@@ -1088,6 +1090,7 @@ textarea.sleep-journal {
 @media print {
     html, body {
         background: #fff;
+        background-attachment: scroll;
         color: #1E2D3D;
         color-scheme: light;
     }
