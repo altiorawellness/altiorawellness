@@ -211,6 +211,69 @@ textarea {
     font-size: 1rem;
 }
 
+.dictate-field {
+    margin: 0;
+}
+
+.dictate-wrap {
+    position: relative;
+}
+
+.dictate-wrap input[type="text"],
+.dictate-wrap textarea {
+    padding-right: 56px;
+}
+
+.dictate-wrap.listening input[type="text"],
+.dictate-wrap.listening textarea {
+    border-color: var(--ice);
+    box-shadow: 0 0 0 3px rgba(185, 236, 255, 0.18);
+}
+
+.dictate-btn {
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    transform: translateY(-50%);
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid var(--line-strong);
+    background: var(--sky);
+    color: var(--ice);
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+}
+
+.dictate-wrap:has(textarea) .dictate-btn {
+    top: 8px;
+    transform: none;
+}
+
+.dictate-btn.listening {
+    background: var(--ice);
+    color: var(--navy-deep);
+    border-color: var(--ice);
+    animation: dictate-pulse 1.4s ease-in-out infinite;
+}
+
+.dictate-status {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: 0.88rem;
+    line-height: 1.45;
+}
+
+@keyframes dictate-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(185, 236, 255, 0.42); }
+    50% { box-shadow: 0 0 0 7px rgba(185, 236, 255, 0); }
+}
+
 textarea {
     min-height: 96px;
     resize: vertical;
@@ -242,6 +305,7 @@ input[type="time"]::-webkit-calendar-picker-indicator {
 input:focus,
 textarea:focus,
 button:focus-visible,
+.dictate-btn:focus-visible,
 .chip:focus-visible,
 .choice:focus-visible,
 .nav-item:focus-visible,
@@ -1067,6 +1131,7 @@ textarea.sleep-journal {
 
 .monthly-focus:focus-visible,
 .listen-btn:focus-visible,
+.dictate-btn:focus-visible,
 .goal-level:focus-visible,
 .tiny-btn:focus-visible,
 .cal-day:focus-visible,
@@ -1100,6 +1165,8 @@ textarea.sleep-journal {
     .crisis,
     .no-print,
     .listen-btn,
+    .dictate-btn,
+    .dictate-status,
     .sync-status,
     .backup-card,
     .btn,

@@ -123,6 +123,8 @@
         planEditId: null,
         planDraft: { title: "", time: "", note: "" },
         listenId: null,
+        dictateId: null,
+        dictateNote: { fieldId: "", text: "" },
         copyFlash: false,
         downloadFlash: false,
         backupFlash: ""
@@ -133,6 +135,15 @@
     var copyFlashTimer = null;
     var downloadFlashTimer = null;
     var backupFlashTimer = null;
+    var dictateSession = {
+        recognition: null,
+        fieldId: null,
+        baseText: "",
+        wanted: false,
+        applying: false
+    };
+    var MIC_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14.5a3.25 3.25 0 0 0 3.25-3.25V6.25a3.25 3.25 0 1 0-6.5 0v5A3.25 3.25 0 0 0 12 14.5zm5.25-3.25a5.25 5.25 0 0 1-10.5 0H5.25a6.75 6.75 0 0 0 6 6.71V21h1.5v-3.04a6.75 6.75 0 0 0 6-6.71h-1.5z"/></svg>';
+    var STOP_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><rect x="7" y="7" width="10" height="10" rx="1.6" fill="currentColor"/></svg>';
     var cloudSyncTimer = null;
     var applyingRemote = false;
     var cloudSyncing = false;
@@ -596,7 +607,9 @@
         if (state.screen === "reset" && screen !== "reset") {
             stopResetTimer(false);
         }
+        persistCurrentDraft();
         stopSpeech();
+        stopDictation();
         state.screen = screen;
         state.error = "";
         render();
@@ -779,6 +792,204 @@
     function listenHeading(tag, text, listenId, listenText) {
         var spoken = listenText || text;
         return '<div class="listen-row"><' + tag + ">" + text + "</" + tag + ">" + listenButton(listenId, spoken) + "</div>";
+    }
+
+    function speechRecognitionCtor() {
+        return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    }
+
+    function dictateNoteHtml(fieldId) {
+        var note = state.dictateNote || {};
+        var text = note.fieldId === fieldId ? String(note.text || "") : "";
+        var listening = state.dictateId === fieldId;
+        if (listening && !text) text = "Listening… tap the mic again to stop.";
+        return '<p class="dictate-status" id="dictate-status-' + escapeHtml(fieldId) + '" role="status"' +
+            (text ? "" : " hidden") + ">" + escapeHtml(text) + "</p>";
+    }
+
+    function dictateField(fieldHtml, fieldId, label) {
+        var listening = state.dictateId === fieldId;
+        var idleLabel = "Speak into " + label;
+        return '<div class="dictate-field">' +
+            '<div class="dictate-wrap' + (listening ? " listening" : "") + '">' +
+            fieldHtml +
+            '<button class="dictate-btn' + (listening ? " listening" : "") + '" type="button" data-dictate="' +
+            escapeHtml(fieldId) + '" data-dictate-label="' + escapeHtml(idleLabel) + '" aria-label="' +
+            escapeHtml(listening ? "Stop dictation" : idleLabel) + '" aria-pressed="' + (listening ? "true" : "false") + '">' +
+            (listening ? STOP_ICON : MIC_ICON) +
+            "</button></div>" +
+            dictateNoteHtml(fieldId) +
+            "</div>";
+    }
+
+    function joinDictation(base, spoken) {
+        var left = String(base || "");
+        var right = String(spoken || "").replace(/^\s+/, "");
+        if (!right) return left;
+        if (!left) return right;
+        if (/\s$/.test(left) || /^[.,!?;:]/.test(right)) return left + right;
+        return left + " " + right;
+    }
+
+    function dictateMessageForError(code) {
+        if (code === "not-allowed" || code === "service-not-allowed") {
+            return "Microphone access is off. You can still type, or allow the mic in your browser settings.";
+        }
+        if (code === "no-speech") {
+            return "No speech was heard. Tap the mic to try again.";
+        }
+        if (code === "network") {
+            return "Voice dictation needs a network connection right now. You can still type.";
+        }
+        if (code === "audio-capture") {
+            return "No microphone was found. You can still type.";
+        }
+        if (code === "aborted") return "";
+        return "Dictation paused. You can still type, or tap the mic to try again.";
+    }
+
+    function paintDictateButtons() {
+        Array.prototype.forEach.call(document.querySelectorAll("[data-dictate]"), function (btn) {
+            var id = btn.getAttribute("data-dictate");
+            var on = state.dictateId === id;
+            var idleLabel = btn.getAttribute("data-dictate-label") || "Start dictation";
+            btn.classList.toggle("listening", on);
+            btn.setAttribute("aria-pressed", on ? "true" : "false");
+            btn.setAttribute("aria-label", on ? "Stop dictation" : idleLabel);
+            btn.innerHTML = on ? STOP_ICON : MIC_ICON;
+            var wrap = btn.closest(".dictate-wrap");
+            if (wrap) wrap.classList.toggle("listening", on);
+        });
+    }
+
+    function showDictateNote(fieldId, text) {
+        state.dictateNote = { fieldId: fieldId || "", text: text || "" };
+        Array.prototype.forEach.call(document.querySelectorAll(".dictate-status"), function (el) {
+            el.hidden = true;
+            el.textContent = "";
+        });
+        if (!fieldId || !text) return;
+        var status = document.getElementById("dictate-status-" + fieldId);
+        if (!status) return;
+        status.hidden = false;
+        status.textContent = text;
+    }
+
+    function applyDictationText(fieldId, spoken) {
+        var field = document.getElementById(fieldId);
+        if (!field) return;
+        dictateSession.applying = true;
+        field.value = joinDictation(dictateSession.baseText, spoken);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+        dictateSession.applying = false;
+    }
+
+    function stopDictation() {
+        dictateSession.wanted = false;
+        var recognition = dictateSession.recognition;
+        dictateSession.recognition = null;
+        dictateSession.fieldId = null;
+        state.dictateId = null;
+        if (state.dictateNote && String(state.dictateNote.text || "").indexOf("Listening") === 0) {
+            state.dictateNote = { fieldId: "", text: "" };
+        }
+        if (recognition) {
+            recognition.onresult = null;
+            recognition.onerror = null;
+            recognition.onend = null;
+            try {
+                recognition.stop();
+            } catch (err) {}
+            try {
+                recognition.abort();
+            } catch (err2) {}
+        }
+        paintDictateButtons();
+    }
+
+    function startDictation(fieldId) {
+        var field = document.getElementById(fieldId);
+        if (!field) return;
+
+        if (state.dictateId === fieldId) {
+            stopDictation();
+            showDictateNote(fieldId, "");
+            return;
+        }
+
+        stopDictation();
+        stopSpeech();
+
+        var Ctor = speechRecognitionCtor();
+        if (!Ctor) {
+            showDictateNote(fieldId, "Voice dictation is not available in this browser. You can still type.");
+            return;
+        }
+
+        var recognition;
+        try {
+            recognition = new Ctor();
+        } catch (err) {
+            showDictateNote(fieldId, "Voice dictation is not available in this browser. You can still type.");
+            return;
+        }
+
+        dictateSession.recognition = recognition;
+        dictateSession.fieldId = fieldId;
+        dictateSession.baseText = field.value;
+        dictateSession.wanted = true;
+        state.dictateId = fieldId;
+        recognition.lang = document.documentElement.lang || "en-CA";
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+
+        recognition.onresult = function (event) {
+            if (dictateSession.fieldId !== fieldId) return;
+            var finals = "";
+            var interim = "";
+            for (var i = 0; i < event.results.length; i += 1) {
+                var piece = event.results[i][0] && event.results[i][0].transcript ? event.results[i][0].transcript : "";
+                if (event.results[i].isFinal) finals += piece;
+                else interim += piece;
+            }
+            var spoken = String(finals || "");
+            if (interim) {
+                if (spoken && !/\s$/.test(spoken)) spoken += " ";
+                spoken += interim;
+            }
+            applyDictationText(fieldId, spoken);
+        };
+
+        recognition.onerror = function (event) {
+            var code = event && event.error ? event.error : "";
+            if (code === "aborted") return;
+            var message = dictateMessageForError(code);
+            stopDictation();
+            if (message) showDictateNote(fieldId, message);
+        };
+
+        recognition.onend = function () {
+            if (!dictateSession.wanted || dictateSession.recognition !== recognition) return;
+            var liveField = document.getElementById(fieldId);
+            if (liveField) dictateSession.baseText = liveField.value;
+            try {
+                recognition.start();
+            } catch (err) {
+                stopDictation();
+                showDictateNote(fieldId, "Dictation paused. You can still type, or tap the mic to try again.");
+            }
+        };
+
+        paintDictateButtons();
+        showDictateNote(fieldId, "Listening… tap the mic again to stop.");
+        try {
+            recognition.start();
+        } catch (err) {
+            stopDictation();
+            showDictateNote(fieldId, "Could not start the microphone. You can still type.");
+        }
     }
 
     function speakOrStop(id, text) {
@@ -1654,7 +1865,7 @@
             '<label for="plan-time">Optional time</label>' +
             '<input id="plan-time" name="time" type="time" value="' + escapeHtml(draft.time || "") + '">' +
             '<label for="plan-note">Optional note</label>' +
-            '<textarea id="plan-note" name="note" placeholder="' + DICTATION_HINT + '">' + escapeHtml(draft.note || "") + "</textarea>" +
+            dictateField('<textarea id="plan-note" name="note" placeholder="' + DICTATION_HINT + '">' + escapeHtml(draft.note || "") + "</textarea>", "plan-note", "the plan note") +
             '<button class="btn" type="submit">' + (editing ? "Save plan" : "Add to this date") + "</button>" +
             (editing ? '<button class="btn secondary" type="button" data-action="cancel-plan-edit">Cancel</button>' : "") +
             "</form></div>";
@@ -1718,7 +1929,7 @@
                 return '<button class="chip starter" type="button" data-goal-starter="' + escapeHtml(chip) + '">' + escapeHtml(chip) + "</button>";
             }).join("") +
             "</div>" +
-            '<input id="goal-text" name="text" type="text" required placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(draft.text || "") + '">' +
+            dictateField('<input id="goal-text" name="text" type="text" required placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(draft.text || "") + '">', "goal-text", "this intention") +
             (level === "monthly" || level === "daily"
                 ? '<label for="goal-date">Optional target date</label><input id="goal-date" name="targetDate" type="date" value="' + escapeHtml(draft.targetDate || "") + '">'
                 : "") +
@@ -1821,7 +2032,11 @@
     }
 
     function optionalNoteField(id, name, value) {
-        return '<textarea id="' + id + '" name="' + name + '" placeholder="' + DICTATION_HINT + '">' + escapeHtml(value || "") + "</textarea>";
+        return dictateField(
+            '<textarea id="' + id + '" name="' + name + '" placeholder="' + DICTATION_HINT + '">' + escapeHtml(value || "") + "</textarea>",
+            id,
+            "this note"
+        );
     }
 
     function levelLabel(levels, value) {
@@ -2049,7 +2264,7 @@
                 }).join("") +
                 "</div>" +
                 '<label for="direction-text">Or write your own</label>' +
-                '<input id="direction-text" type="text" placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.directionCustom || "") + '">' +
+                dictateField('<input id="direction-text" type="text" placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.directionCustom || "") + '">', "direction-text", "your direction") +
                 (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
                 '<button class="btn" type="button" data-action="save-direction">Continue</button>' +
                 "</div>" +
@@ -2072,9 +2287,9 @@
                 }).join("") +
                 "</div>" +
                 '<label for="move-1">First move</label>' +
-                '<input id="move-1" name="move1" type="text" required placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.move1 || "") + '">' +
+                dictateField('<input id="move-1" name="move1" type="text" required placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.move1 || "") + '">', "move-1", "the first move") +
                 '<label for="move-2">Second move, if you want one</label>' +
-                '<input id="move-2" name="move2" type="text" placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.move2 || "") + '">' +
+                dictateField('<input id="move-2" name="move2" type="text" placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.move2 || "") + '">', "move-2", "the second move") +
                 '<button class="btn" type="submit">Save this morning</button>' +
                 "</form>" +
                 backToTodayButton();
@@ -2109,7 +2324,7 @@
             '<button class="choice' + (state.draft.mind === "autopilot" ? " selected" : "") + '" type="button" data-mind="autopilot">Autopilot</button>' +
             "</div>" +
             '<label for="midday-note">A short reflection</label>' +
-            '<textarea id="midday-note" name="note" placeholder="' + DICTATION_HINT + '">' + escapeHtml(state.draft.note || "") + "</textarea>" +
+            dictateField('<textarea id="midday-note" name="note" placeholder="' + DICTATION_HINT + '">' + escapeHtml(state.draft.note || "") + "</textarea>", "midday-note", "this reflection") +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<div class="reanchor">' +
             "<p><strong>Today’s direction.</strong> " + escapeHtml(morning.direction || "Not set yet.") + "</p>" +
@@ -2195,12 +2410,12 @@
             "<h2>Morning Goals &amp; Moves Review</h2>" +
             reviewHtml +
             '<label for="sleep-goals-note">How did you show up for your morning goals?</label>' +
-            '<textarea id="sleep-goals-note" name="goalsNote" placeholder="' + DICTATION_HINT + '">' + escapeHtml(goalsNote) + "</textarea>" +
+            dictateField('<textarea id="sleep-goals-note" name="goalsNote" placeholder="' + DICTATION_HINT + '">' + escapeHtml(goalsNote) + "</textarea>", "sleep-goals-note", "your morning goals reflection") +
             "</div>" +
             '<div class="card sleep-section">' +
             "<h2>Bedtime Journal</h2>" +
             '<label for="sleep-journal">Journal before sleep</label>' +
-            '<textarea id="sleep-journal" class="sleep-journal" name="journal" placeholder="Type or tap the mic to speak. Reflect on the day — what stayed with you, what you’re grateful for, and what you’re ready to let go of tonight...">' + escapeHtml(journal) + "</textarea>" +
+            dictateField('<textarea id="sleep-journal" class="sleep-journal" name="journal" placeholder="Type or tap the mic to speak. Reflect on the day — what stayed with you, what you’re grateful for, and what you’re ready to let go of tonight...">' + escapeHtml(journal) + "</textarea>", "sleep-journal", "the bedtime journal") +
             '<button class="btn" type="submit">Save bedtime reflection</button>' +
             "</div>" +
             "</form>" +
@@ -2467,6 +2682,8 @@
     }
 
     function render() {
+        if (state.dictateId) captureVisibleDraft();
+        stopDictation();
         var session = requireAuth();
         var profile = session ? getProfile() : null;
         renderTopActions(session);
@@ -2839,8 +3056,13 @@
             return;
         }
 
-        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics]");
+        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics]");
         if (!target) return;
+
+        if (target.hasAttribute("data-dictate")) {
+            startDictation(target.getAttribute("data-dictate"));
+            return;
+        }
 
         if (target.hasAttribute("data-listen")) {
             speakOrStop(target.getAttribute("data-listen"), target.getAttribute("data-listen-text"));
@@ -3155,6 +3377,10 @@
 
     document.addEventListener("input", function (event) {
         if (!event.target.matches("textarea, input[type='text'], input[type='date'], input[type='time']")) return;
+        if (state.dictateId && event.target.id === state.dictateId && !dictateSession.applying) {
+            stopDictation();
+            showDictateNote(event.target.id, "");
+        }
         if (state.screen === "gate" || state.screen === "onboarding" || state.screen === "values") return;
         if (state.screen === "goals") {
             captureGoalsDraft();
@@ -3189,7 +3415,10 @@
         render();
     });
 
-    window.addEventListener("pagehide", persistCurrentDraft);
+    window.addEventListener("pagehide", function () {
+        stopDictation();
+        persistCurrentDraft();
+    });
     window.addEventListener("beforeunload", persistCurrentDraft);
 
     if (window.AltioraCloud && typeof window.AltioraCloud.onStatus === "function") {
@@ -3206,7 +3435,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=14", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=15", { scope: "./" }).catch(function () {});
         });
     }
 
