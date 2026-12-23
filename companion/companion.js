@@ -140,8 +140,14 @@
         fieldId: null,
         baseText: "",
         wanted: false,
-        applying: false
+        applying: false,
+        requestId: 0,
+        pendingFieldId: null
     };
+    var MIC_BLOCKED_MESSAGE = "Microphone access is blocked. Tap the tune/lock icon in your browser bar (or App info → Permissions → Microphone) to allow it, then tap the mic again.";
+    var MIC_REQUESTING_MESSAGE = "Requesting microphone access…";
+    var MIC_MISSING_MESSAGE = "No microphone was found. You can still type.";
+    var MIC_FALLBACK_MESSAGE = "Could not access the microphone. You can still type, or tap the mic to try again.";
     var MIC_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14.5a3.25 3.25 0 0 0 3.25-3.25V6.25a3.25 3.25 0 1 0-6.5 0v5A3.25 3.25 0 0 0 12 14.5zm5.25-3.25a5.25 5.25 0 0 1-10.5 0H5.25a6.75 6.75 0 0 0 6 6.71V21h1.5v-3.04a6.75 6.75 0 0 0 6-6.71h-1.5z"/></svg>';
     var STOP_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><rect x="7" y="7" width="10" height="10" rx="1.6" fill="currentColor"/></svg>';
     var cloudSyncTimer = null;
@@ -833,7 +839,7 @@
 
     function dictateMessageForError(code) {
         if (code === "not-allowed" || code === "service-not-allowed") {
-            return "Microphone access is off. You can still type, or allow the mic in your browser settings.";
+            return MIC_BLOCKED_MESSAGE;
         }
         if (code === "no-speech") {
             return "No speech was heard. Tap the mic to try again.";
@@ -885,13 +891,70 @@
         dictateSession.applying = false;
     }
 
+    function nextDictateRequest() {
+        dictateSession.requestId += 1;
+        return dictateSession.requestId;
+    }
+
+    function isCurrentDictateRequest(requestId, fieldId) {
+        return dictateSession.requestId === requestId && dictateSession.pendingFieldId === fieldId;
+    }
+
+    function stopStreamTracks(stream) {
+        if (!stream || typeof stream.getTracks !== "function") return;
+        stream.getTracks().forEach(function (track) {
+            try {
+                track.stop();
+            } catch (err) {}
+        });
+    }
+
+    function queryMicrophonePermission() {
+        if (!(navigator.permissions && typeof navigator.permissions.query === "function")) {
+            return Promise.resolve("");
+        }
+        var queried;
+        try {
+            queried = navigator.permissions.query({ name: "microphone" });
+        } catch (err) {
+            return Promise.resolve("");
+        }
+        if (!queried || typeof queried.then !== "function") {
+            return Promise.resolve("");
+        }
+        return queried.then(function (status) {
+            return status && status.state ? String(status.state) : "";
+        }, function () {
+            return "";
+        });
+    }
+
+    function microphoneErrorName(err) {
+        if (!err) return "";
+        return String(err.name || err.code || "");
+    }
+
+    function microphoneRequestMessage(err) {
+        var name = microphoneErrorName(err);
+        if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
+            return MIC_BLOCKED_MESSAGE;
+        }
+        if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+            return MIC_MISSING_MESSAGE;
+        }
+        return MIC_FALLBACK_MESSAGE;
+    }
+
     function stopDictation() {
+        nextDictateRequest();
+        dictateSession.pendingFieldId = null;
         dictateSession.wanted = false;
         var recognition = dictateSession.recognition;
         dictateSession.recognition = null;
         dictateSession.fieldId = null;
         state.dictateId = null;
-        if (state.dictateNote && String(state.dictateNote.text || "").indexOf("Listening") === 0) {
+        var noteText = state.dictateNote ? String(state.dictateNote.text || "") : "";
+        if (noteText.indexOf("Listening") === 0 || noteText.indexOf("Requesting microphone") === 0) {
             state.dictateNote = { fieldId: "", text: "" };
         }
         if (recognition) {
@@ -908,18 +971,9 @@
         paintDictateButtons();
     }
 
-    function startDictation(fieldId) {
+    function beginSpeechRecognition(fieldId) {
         var field = document.getElementById(fieldId);
         if (!field) return;
-
-        if (state.dictateId === fieldId) {
-            stopDictation();
-            showDictateNote(fieldId, "");
-            return;
-        }
-
-        stopDictation();
-        stopSpeech();
 
         var Ctor = speechRecognitionCtor();
         if (!Ctor) {
@@ -990,6 +1044,78 @@
             stopDictation();
             showDictateNote(fieldId, "Could not start the microphone. You can still type.");
         }
+    }
+
+    function requestMicThenDictate(fieldId, requestId) {
+        if (!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function")) {
+            if (!isCurrentDictateRequest(requestId, fieldId)) return;
+            dictateSession.pendingFieldId = null;
+            beginSpeechRecognition(fieldId);
+            return;
+        }
+
+        showDictateNote(fieldId, MIC_REQUESTING_MESSAGE);
+
+        var mediaPromise;
+        try {
+            mediaPromise = navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch (err) {
+            if (!isCurrentDictateRequest(requestId, fieldId)) return;
+            dictateSession.pendingFieldId = null;
+            showDictateNote(fieldId, microphoneRequestMessage(err));
+            return;
+        }
+
+        Promise.resolve(mediaPromise).then(function (stream) {
+            stopStreamTracks(stream);
+            if (!isCurrentDictateRequest(requestId, fieldId)) return;
+            dictateSession.pendingFieldId = null;
+            beginSpeechRecognition(fieldId);
+        }, function (err) {
+            if (!isCurrentDictateRequest(requestId, fieldId)) return;
+            dictateSession.pendingFieldId = null;
+            showDictateNote(fieldId, microphoneRequestMessage(err));
+        });
+    }
+
+    function startDictation(fieldId) {
+        var field = document.getElementById(fieldId);
+        if (!field) return;
+
+        if (state.dictateId === fieldId || dictateSession.pendingFieldId === fieldId) {
+            stopDictation();
+            showDictateNote(fieldId, "");
+            return;
+        }
+
+        stopDictation();
+        stopSpeech();
+
+        if (!speechRecognitionCtor()) {
+            showDictateNote(fieldId, "Voice dictation is not available in this browser. You can still type.");
+            return;
+        }
+
+        var requestId = nextDictateRequest();
+        dictateSession.pendingFieldId = fieldId;
+
+        queryMicrophonePermission().then(function (permissionState) {
+            if (!isCurrentDictateRequest(requestId, fieldId)) return;
+
+            if (permissionState === "granted") {
+                dictateSession.pendingFieldId = null;
+                beginSpeechRecognition(fieldId);
+                return;
+            }
+
+            if (permissionState === "denied") {
+                dictateSession.pendingFieldId = null;
+                showDictateNote(fieldId, MIC_BLOCKED_MESSAGE);
+                return;
+            }
+
+            requestMicThenDictate(fieldId, requestId);
+        });
     }
 
     function speakOrStop(id, text) {
@@ -3435,7 +3561,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=15", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=16", { scope: "./" }).catch(function () {});
         });
     }
 
