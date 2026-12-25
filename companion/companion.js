@@ -4787,7 +4787,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=22", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=23", { scope: "./" }).catch(function () {});
         });
     }
 
