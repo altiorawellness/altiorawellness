@@ -828,7 +828,7 @@
     function persistCurrentDraft() {
         captureVisibleDraft();
         if (state.screen === "morning" && !(getDay(todayKey()).morning && getDay(todayKey()).morning.complete)) {
-            persistFlowDraft("morning", morningDraftPayload());
+            persistFlowDraft("morning", morningDraftPayloadPreservingMoves());
         } else if (state.screen === "evening") {
             persistFlowDraft("evening", eveningDraftPayload());
         } else if (state.screen === "midday") {
@@ -3123,6 +3123,20 @@
         };
     }
 
+    function morningDraftPayloadPreservingMoves() {
+        var payload = morningDraftPayload();
+        var stored = getDraftStore().morning || {};
+        if (!document.getElementById("move-1") && !payload.move1 && stored.move1) {
+            payload.move1 = stored.move1;
+            state.draft.move1 = stored.move1;
+        }
+        if (!document.getElementById("move-2") && !payload.move2 && stored.move2) {
+            payload.move2 = stored.move2;
+            state.draft.move2 = stored.move2;
+        }
+        return payload;
+    }
+
     function eveningDraftPayload() {
         return {
             mood: state.draft.mood || "",
@@ -3279,9 +3293,12 @@
             return;
         }
         captureVisibleDraft();
-        var currentDraft = String(state.draft.move1 || "").trim();
+        var moveField = document.getElementById("move-1");
+        var currentDraft = String((moveField && moveField.value) || state.draft.move1 || "").trim();
         if (!currentDraft) state.draft.move1 = parked;
         else if (currentDraft !== parked) state.draft.move1 = currentDraft + "\n" + parked;
+        else state.draft.move1 = currentDraft;
+        if (moveField) moveField.value = state.draft.move1;
         persistFlowDraft("morning", morningDraftPayload());
         markParkedUnloadHandled();
     }
