@@ -522,6 +522,99 @@ button:focus-visible,
     color: var(--muted);
 }
 
+.focus-timer-trigger {
+    display: inline-flex;
+    align-items: center;
+    margin: 2px 0 12px 28px;
+    padding: 6px 12px;
+    border: 1px solid rgba(185, 236, 255, 0.38);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ice);
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+}
+
+.focus-block {
+    margin: 8px 0 14px;
+    padding: 16px 14px 14px;
+    border: 1px solid rgba(185, 236, 255, 0.22);
+    border-radius: 16px;
+    background: linear-gradient(180deg, #174375 0%, #0E2949 100%);
+}
+
+.focus-kicker {
+    color: var(--ice);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+}
+
+.focus-move {
+    color: var(--ink);
+    font-size: 1.05rem;
+    line-height: 1.45;
+    margin-bottom: 12px;
+}
+
+.focus-durations {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.focus-min {
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink);
+    padding: 10px 8px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.focus-min.selected {
+    background: var(--ice);
+    color: var(--navy-deep);
+    border-color: var(--ice);
+}
+
+.focus-clock {
+    font-family: "Playfair Display", serif;
+    font-size: 2.5rem;
+    line-height: 1.1;
+    letter-spacing: 0.06em;
+    text-align: center;
+    color: var(--ice);
+    margin: 8px 0 4px;
+}
+
+.focus-ask {
+    font-family: "Playfair Display", serif;
+    font-size: 1.35rem;
+    color: var(--ink);
+    text-align: center;
+    margin: 8px 0 0;
+}
+
+.focus-note {
+    margin: 4px 0 12px 28px;
+    color: var(--ice);
+    font-size: 0.92rem;
+    line-height: 1.45;
+}
+
+.focus-timer-trigger:focus-visible,
+.focus-min:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+}
+
 .flow-card {
     display: block;
     width: 100%;
@@ -1295,7 +1388,10 @@ textarea.sleep-journal {
     .sync-status,
     .backup-card,
     .btn,
-    .text-btn {
+    .text-btn,
+    .focus-timer-trigger,
+    .focus-block,
+    .focus-note {
         display: none !important;
     }
 
