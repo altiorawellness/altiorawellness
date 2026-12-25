@@ -866,6 +866,45 @@ textarea.sleep-journal {
     min-height: 220px;
 }
 
+.sleep-unload-help {
+    color: var(--muted);
+    margin: 0 0 4px;
+}
+
+textarea.sleep-unload {
+    min-height: 120px;
+}
+
+.parked-card {
+    margin-bottom: 16px;
+    background: linear-gradient(180deg, #174375 0%, #0E2949 100%);
+    border-color: rgba(185, 236, 255, 0.22);
+}
+
+.parked-kicker {
+    color: var(--ice);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+}
+
+.parked-text {
+    white-space: pre-wrap;
+    color: var(--ink);
+}
+
+.parked-actions {
+    display: grid;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.parked-actions .btn {
+    margin-top: 0;
+}
+
 .bottom-nav {
     position: fixed;
     left: 0;
