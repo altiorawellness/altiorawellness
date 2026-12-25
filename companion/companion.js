@@ -128,13 +128,25 @@
         copyFlash: false,
         downloadFlash: false,
         backupFlash: "",
-        openDropdown: null
+        openDropdown: null,
+        focusTimer: {
+            open: false,
+            durationMin: 15,
+            phase: "idle",
+            remainingMs: 15 * 60 * 1000,
+            endsAt: null
+        },
+        focusNote: ""
     };
     var dropdownPanelScroll = 0;
     var dropdownJustOpened = false;
 
     var movesSaveFlashTimer = null;
     var resetTimerInterval = null;
+    var focusTimerInterval = null;
+    var focusNoteTimer = null;
+    var FOCUS_DURATIONS = [10, 15, 25];
+    var DEFAULT_FOCUS_MIN = 15;
     var copyFlashTimer = null;
     var downloadFlashTimer = null;
     var backupFlashTimer = null;
@@ -736,6 +748,9 @@
     function setScreen(screen, options) {
         if (state.screen === "reset" && screen !== "reset") {
             stopResetTimer(false);
+        }
+        if (state.screen === "today" && screen !== "today") {
+            clearFocusTicker();
         }
         persistCurrentDraft();
         stopSpeech();
@@ -2215,13 +2230,18 @@
         if (day.morning && day.morning.moves && day.morning.moves.length) {
             var savedAt = day.morning.movesSavedAt;
             var saveLabel = state.movesSaveFlash ? "Saved ✓" : "Save Today's Moves";
+            var firstMove = firstMorningMove(day);
             movesHtml =
                 '<div class="card">' +
                 "<h2>Today’s moves</h2>" +
                 day.morning.moves.map(function (move, index) {
-                    return '<label class="move' + (move.done ? " done" : "") + '">' +
+                    var row = '<label class="move' + (move.done ? " done" : "") + '">' +
                         '<input type="checkbox" data-move="' + index + '"' + (move.done ? " checked" : "") + ">" +
                         "<span>" + escapeHtml(move.text) + "</span></label>";
+                    if (index === 0 && firstMove && (!firstMove.done || state.focusNote)) {
+                        row += focusTimerHtml(firstMove);
+                    }
+                    return row;
                 }).join("") +
                 '<button class="btn' + (state.movesSaveFlash ? " saved" : "") + '" type="button" data-action="save-moves">' + saveLabel + "</button>" +
                 (savedAt ? '<p class="save-status" role="status">Saved to History · ' + escapeHtml(formatClock(savedAt)) + "</p>" : "") +
@@ -2737,6 +2757,184 @@
         return null;
     }
 
+    function firstMorningMove(day) {
+        if (!day || !day.morning || !day.morning.moves || !day.morning.moves.length) return null;
+        var move = day.morning.moves[0];
+        if (!move || !String(move.text || "").trim()) return null;
+        return move;
+    }
+
+    function focusDurationMs(minutes) {
+        return Number(minutes) * 60 * 1000;
+    }
+
+    function currentFocusRemaining() {
+        var timer = state.focusTimer;
+        if (timer.phase === "running" && timer.endsAt) {
+            return Math.max(0, timer.endsAt - Date.now());
+        }
+        return Math.max(0, timer.remainingMs || 0);
+    }
+
+    function formatFocusClock(ms) {
+        var total = Math.max(0, Math.ceil(ms / 1000));
+        var minutes = Math.floor(total / 60);
+        var seconds = total % 60;
+        return String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+    }
+
+    function clearFocusTicker() {
+        window.clearInterval(focusTimerInterval);
+        focusTimerInterval = null;
+    }
+
+    function resetFocusTimer(keepOpen) {
+        var duration = state.focusTimer.durationMin || DEFAULT_FOCUS_MIN;
+        clearFocusTicker();
+        state.focusTimer.open = Boolean(keepOpen);
+        state.focusTimer.phase = "idle";
+        state.focusTimer.durationMin = duration;
+        state.focusTimer.remainingMs = focusDurationMs(duration);
+        state.focusTimer.endsAt = null;
+    }
+
+    function playFocusChime() {
+        try {
+            var AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            var ctx = new AudioCtx();
+            var now = ctx.currentTime;
+            [523.25, 659.25].forEach(function (freq, index) {
+                var osc = ctx.createOscillator();
+                var gain = ctx.createGain();
+                var start = now + (index * 0.18);
+                osc.type = "sine";
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.exponentialRampToValueAtTime(0.04, start + 0.04);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.48);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(start);
+                osc.stop(start + 0.5);
+            });
+            window.setTimeout(function () {
+                try {
+                    ctx.close();
+                } catch (closeErr) {}
+            }, 1100);
+        } catch (err) {}
+    }
+
+    function finishFocusTimer(natural) {
+        clearFocusTicker();
+        state.focusTimer.open = true;
+        state.focusTimer.phase = "ask";
+        state.focusTimer.remainingMs = 0;
+        state.focusTimer.endsAt = null;
+        if (natural) playFocusChime();
+        if (state.screen === "today") render();
+    }
+
+    function paintFocusClock() {
+        var clock = document.getElementById("focus-clock");
+        var remaining = currentFocusRemaining();
+        if (clock) clock.textContent = formatFocusClock(remaining);
+        if (state.focusTimer.phase === "running" && remaining <= 0) {
+            finishFocusTimer(true);
+        }
+    }
+
+    function startFocusTicker() {
+        clearFocusTicker();
+        focusTimerInterval = window.setInterval(paintFocusClock, 250);
+        paintFocusClock();
+    }
+
+    function showFocusNote(text) {
+        state.focusNote = text;
+        window.clearTimeout(focusNoteTimer);
+        focusNoteTimer = window.setTimeout(function () {
+            state.focusNote = "";
+            if (state.screen === "today") render();
+        }, 3400);
+    }
+
+    function completeFirstMorningMove() {
+        var key = todayKey();
+        var day = getDay(key);
+        if (!day.morning || !day.morning.moves || !day.morning.moves.length) return;
+        day.morning.moves[0].done = true;
+        stampSection(day.morning);
+        saveDay(key, day);
+    }
+
+    function syncFocusTimerWithFirstMove() {
+        var first = firstMorningMove(getDay(todayKey()));
+        if (!first || first.done) {
+            resetFocusTimer(false);
+        }
+    }
+
+    function focusTimerHtml(move) {
+        var timer = state.focusTimer;
+        if (state.focusNote && !timer.open) {
+            return '<p class="focus-note" role="status">' + escapeHtml(state.focusNote) + "</p>";
+        }
+        if (!move || move.done) return "";
+        if (!timer.open) {
+            return '<button class="focus-timer-trigger" type="button" data-action="open-focus-timer">Focus timer</button>';
+        }
+
+        var html =
+            '<div class="focus-block" id="focus-block">' +
+            '<p class="focus-kicker">One thing right now</p>' +
+            '<p class="focus-move">' + escapeHtml(move.text) + "</p>";
+
+        if (timer.phase === "ask") {
+            return html +
+                '<p class="focus-ask">Did you do it?</p>' +
+                '<div class="btn-row">' +
+                '<button class="btn" type="button" data-action="focus-yes">Yes, done</button>' +
+                '<button class="btn secondary" type="button" data-action="focus-not-yet">Not yet</button>' +
+                "</div></div>";
+        }
+
+        if (timer.phase === "running" || timer.phase === "paused") {
+            return html +
+                '<p class="focus-clock" id="focus-clock" aria-live="polite">' + formatFocusClock(currentFocusRemaining()) + "</p>" +
+                '<div class="btn-row">' +
+                '<button class="btn" type="button" data-action="focus-pause-resume">' + (timer.phase === "paused" ? "Resume" : "Pause") + "</button>" +
+                '<button class="btn secondary" type="button" data-action="focus-done-early">Done early</button>' +
+                "</div>" +
+                '<button class="btn ghost" type="button" data-action="focus-cancel">Cancel</button>' +
+                "</div>";
+        }
+
+        html += '<div class="focus-durations" role="group" aria-label="Focus length">';
+        FOCUS_DURATIONS.forEach(function (minutes) {
+            var selected = timer.durationMin === minutes;
+            html += '<button class="focus-min' + (selected ? " selected" : "") +
+                '" type="button" data-focus-min="' + minutes + '" aria-pressed="' + (selected ? "true" : "false") + '">' +
+                minutes + " min</button>";
+        });
+        html += "</div>" +
+            '<button class="btn" type="button" data-action="focus-start">Start</button>' +
+            '<button class="btn secondary" type="button" data-action="focus-cancel">Cancel</button>' +
+            "</div>";
+        return html;
+    }
+
+    function resumeFocusTimerIfNeeded() {
+        if (state.screen !== "today") return;
+        if (state.focusTimer.phase !== "running") return;
+        if (currentFocusRemaining() <= 0) {
+            finishFocusTimer(true);
+            return;
+        }
+        startFocusTicker();
+    }
+
     function breathPhaseAt(elapsedMs) {
         var cycleMs = 14 * 1000;
         var inCycle = elapsedMs % cycleMs;
@@ -3032,6 +3230,9 @@
         else if (state.screen === "history-weekly") renderWeeklySummary();
         else if (state.screen === "values") renderValues(profile);
         else renderToday(profile);
+        if (state.screen === "today" && state.focusTimer.phase === "running") {
+            startFocusTicker();
+        }
         paintDropdownUi();
     }
 
@@ -3081,6 +3282,7 @@
         day.morning.movesSavedAt = Date.now();
         stampSection(day.morning);
         saveDay(key, day);
+        syncFocusTimerWithFirstMove();
         state.movesSaveFlash = true;
         render();
 
@@ -3377,7 +3579,7 @@
             return;
         }
 
-        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle]");
+        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle], [data-focus-min]");
         if (!target) return;
 
         if (target.hasAttribute("data-dropdown-toggle")) {
@@ -3548,6 +3750,8 @@
             if (action === "sign-out") {
                 persistCurrentDraft();
                 stopSpeech();
+                resetFocusTimer(false);
+                state.focusNote = "";
                 clearSession();
                 state.screen = "gate";
                 state.draft = {};
@@ -3605,6 +3809,47 @@
                 stopResetTimer(false);
                 state.resetTimer.elapsedMs = 0;
                 state.resetTimer.complete = false;
+                render();
+            } else if (action === "open-focus-timer") {
+                state.focusNote = "";
+                window.clearTimeout(focusNoteTimer);
+                if (state.focusTimer.phase === "idle") {
+                    state.focusTimer.remainingMs = focusDurationMs(state.focusTimer.durationMin || DEFAULT_FOCUS_MIN);
+                }
+                state.focusTimer.open = true;
+                render();
+            } else if (action === "focus-start") {
+                var startMs = focusDurationMs(state.focusTimer.durationMin || DEFAULT_FOCUS_MIN);
+                state.focusTimer.open = true;
+                state.focusTimer.phase = "running";
+                state.focusTimer.remainingMs = startMs;
+                state.focusTimer.endsAt = Date.now() + startMs;
+                render();
+            } else if (action === "focus-pause-resume") {
+                if (state.focusTimer.phase === "running") {
+                    state.focusTimer.remainingMs = currentFocusRemaining();
+                    state.focusTimer.endsAt = null;
+                    state.focusTimer.phase = "paused";
+                    clearFocusTicker();
+                    render();
+                } else if (state.focusTimer.phase === "paused") {
+                    state.focusTimer.endsAt = Date.now() + Math.max(0, state.focusTimer.remainingMs);
+                    state.focusTimer.phase = "running";
+                    render();
+                }
+            } else if (action === "focus-done-early") {
+                finishFocusTimer(false);
+            } else if (action === "focus-cancel") {
+                resetFocusTimer(false);
+                render();
+            } else if (action === "focus-yes") {
+                completeFirstMorningMove();
+                resetFocusTimer(false);
+                showFocusNote("Done. One honest move completed.");
+                render();
+            } else if (action === "focus-not-yet") {
+                resetFocusTimer(false);
+                showFocusNote("That's okay. Starting counts—you can come back to it anytime.");
                 render();
             } else if (action === "morning-yes") {
                 var profile = getProfile();
@@ -3709,6 +3954,16 @@
             return;
         }
 
+        if (target.hasAttribute("data-focus-min")) {
+            if (state.focusTimer.phase !== "idle") return;
+            var minutes = Number(target.getAttribute("data-focus-min"));
+            if (FOCUS_DURATIONS.indexOf(minutes) === -1) return;
+            state.focusTimer.durationMin = minutes;
+            state.focusTimer.remainingMs = focusDurationMs(minutes);
+            render();
+            return;
+        }
+
         if (target.hasAttribute("data-history")) {
             state.historyDate = target.getAttribute("data-history");
             setScreen("history-detail");
@@ -3768,12 +4023,20 @@
         day.morning.moves[index].done = input.checked;
         stampSection(day.morning);
         saveDay(key, day);
+        if (index === 0) syncFocusTimerWithFirstMove();
         render();
     });
 
     window.addEventListener("pagehide", function () {
         stopDictation();
         persistCurrentDraft();
+        clearFocusTicker();
+    });
+    window.addEventListener("pageshow", function () {
+        resumeFocusTimerIfNeeded();
+    });
+    document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") resumeFocusTimerIfNeeded();
     });
     window.addEventListener("beforeunload", persistCurrentDraft);
 
@@ -3791,7 +4054,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=17", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=18", { scope: "./" }).catch(function () {});
         });
     }
 
