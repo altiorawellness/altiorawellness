@@ -127,8 +127,11 @@
         dictateNote: { fieldId: "", text: "" },
         copyFlash: false,
         downloadFlash: false,
-        backupFlash: ""
+        backupFlash: "",
+        openDropdown: null
     };
+    var dropdownPanelScroll = 0;
+    var dropdownJustOpened = false;
 
     var movesSaveFlashTimer = null;
     var resetTimerInterval = null;
@@ -241,6 +244,127 @@
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;");
+    }
+
+    function closeDropdown() {
+        state.openDropdown = null;
+        dropdownPanelScroll = 0;
+    }
+
+    function clickedInsideDropdown(event) {
+        var path = typeof event.composedPath === "function" ? event.composedPath() : [];
+        for (var i = 0; i < path.length; i += 1) {
+            var node = path[i];
+            if (node && node.getAttribute && node.getAttribute("data-dropdown")) return true;
+        }
+        return Boolean(event.target && event.target.closest && event.target.closest("[data-dropdown]"));
+    }
+
+    function dismissOpenDropdownDom() {
+        if (!state.openDropdown) return;
+        var root = document.querySelector(".dropdown.open");
+        closeDropdown();
+        if (!root) return;
+        root.classList.remove("open");
+        var menu = root.querySelector(".dropdown-menu");
+        if (menu) menu.remove();
+        var trigger = root.querySelector(".dropdown-trigger");
+        if (!trigger) return;
+        trigger.setAttribute("aria-expanded", "false");
+        var chevron = trigger.querySelector(".dropdown-chevron");
+        if (chevron) chevron.textContent = "▾";
+    }
+
+    function dropdownOptionLabel(options, value) {
+        var match = (options || []).filter(function (opt) {
+            return String(opt.value) === String(value);
+        })[0];
+        return match ? match.label : String(value || "");
+    }
+
+    function dropdownSummary(options, selected, multi, placeholder) {
+        placeholder = placeholder || "Choose an option…";
+        if (multi) {
+            var picked = Array.isArray(selected) ? selected.filter(Boolean) : [];
+            if (!picked.length) return placeholder;
+            var labels = picked.map(function (value) {
+                return dropdownOptionLabel(options, value);
+            });
+            if (labels.length <= 2) return labels.join(", ");
+            return labels.length + " selected";
+        }
+        if (selected === "" || selected == null) return placeholder;
+        return dropdownOptionLabel(options, selected) || placeholder;
+    }
+
+    function dropdownHtml(config) {
+        var open = state.openDropdown === config.id;
+        var options = config.options || [];
+        var selectedValues = config.multi
+            ? (Array.isArray(config.selected) ? config.selected.map(String) : [])
+            : (config.selected === "" || config.selected == null ? [] : [String(config.selected)]);
+        var triggerText = dropdownSummary(options, config.selected, config.multi, config.placeholder);
+        var hasSelection = selectedValues.length > 0;
+        var panelId = config.id + "-panel";
+        return '<div class="dropdown' + (open ? " open" : "") + '" data-dropdown="' + escapeHtml(config.id) + '">' +
+            '<button class="dropdown-trigger' + (hasSelection ? " has-value" : "") + '" type="button" data-dropdown-toggle="' +
+            escapeHtml(config.id) + '" aria-haspopup="listbox" aria-expanded="' + (open ? "true" : "false") +
+            '" aria-controls="' + escapeHtml(panelId) + '" aria-label="' + escapeHtml(config.ariaLabel || "Choose an option") + '">' +
+            '<span class="dropdown-value">' + escapeHtml(triggerText) + "</span>" +
+            '<span class="dropdown-chevron" aria-hidden="true">' + (open ? "▴" : "▾") + "</span>" +
+            "</button>" +
+            (open
+                ? '<div class="dropdown-menu">' +
+                    '<div class="dropdown-panel" id="' + escapeHtml(panelId) + '" role="listbox"' +
+                    (config.multi ? ' aria-multiselectable="true"' : "") +
+                    ' aria-label="' + escapeHtml(config.ariaLabel || "Options") + '">' +
+                    options.map(function (opt) {
+                        var on = selectedValues.indexOf(String(opt.value)) !== -1;
+                        var attrs = typeof config.optionAttrs === "function" ? config.optionAttrs(opt) : "";
+                        return '<button class="dropdown-option' + (on ? " selected" : "") + '" type="button" role="option" aria-selected="' +
+                            (on ? "true" : "false") + '" ' + attrs + ">" +
+                            '<span class="dropdown-option-label">' + escapeHtml(opt.label) + "</span>" +
+                            '<span class="dropdown-check" aria-hidden="true">' + (on ? "✓" : "") + "</span>" +
+                            "</button>";
+                    }).join("") +
+                    "</div>" +
+                    '<p class="dropdown-scroll-hint" hidden>Scroll for more</p>' +
+                    "</div>"
+                : "") +
+            "</div>";
+    }
+
+    function captureDropdownScroll() {
+        var panel = document.querySelector(".dropdown.open .dropdown-panel");
+        dropdownPanelScroll = panel ? panel.scrollTop : 0;
+    }
+
+    function paintDropdownUi() {
+        var panel = document.querySelector(".dropdown.open .dropdown-panel");
+        var hint = document.querySelector(".dropdown.open .dropdown-scroll-hint");
+        if (!panel) return;
+        panel.scrollTop = dropdownPanelScroll;
+        if (dropdownJustOpened) {
+            var menu = document.querySelector(".dropdown.open .dropdown-menu") || panel;
+            if (menu && typeof menu.scrollIntoView === "function") {
+                menu.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }
+            dropdownJustOpened = false;
+        }
+        if (!hint) return;
+        function updateHint() {
+            var overflows = panel.scrollHeight > panel.clientHeight + 2;
+            var atBottom = panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 6;
+            hint.hidden = !overflows || atBottom;
+        }
+        updateHint();
+        panel.addEventListener("scroll", updateHint);
+    }
+
+    function stringOptions(items) {
+        return (items || []).map(function (item) {
+            return { value: item, label: item };
+        });
     }
 
     function readJson(key, fallback) {
@@ -616,6 +740,7 @@
         persistCurrentDraft();
         stopSpeech();
         stopDictation();
+        closeDropdown();
         state.screen = screen;
         state.error = "";
         render();
@@ -731,12 +856,17 @@
             "<h1>What do you want to stand on?</h1>" +
             '<p class="lead">Choose three to eight core values. These become the ground for your mornings. You can change them later.</p>' +
             '<div class="card">' +
-            '<div class="values-grid">' +
-            values.map(function (value) {
-                var on = selected.indexOf(value) !== -1;
-                return '<button class="chip' + (on ? " selected" : "") + '" type="button" data-value="' + escapeHtml(value) + '">' + escapeHtml(value) + "</button>";
-            }).join("") +
-            "</div>" +
+            dropdownHtml({
+                id: "onboarding-values",
+                ariaLabel: "Core values",
+                placeholder: "Choose three to eight values…",
+                options: stringOptions(values),
+                selected: selected,
+                multi: true,
+                optionAttrs: function (opt) {
+                    return 'data-value="' + escapeHtml(opt.value) + '"';
+                }
+            }) +
             '<p class="hint">' + selected.length + " selected</p>" +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<button class="btn" type="button" data-action="save-values">Save values</button>' +
@@ -2050,11 +2180,17 @@
             renderGoalList(level) +
             '<form id="goal-form">' +
             '<label for="goal-text">' + (editing ? "Edit this intention" : "Add an intention") + "</label>" +
-            '<div class="starter-chips">' +
-            (GOAL_STARTERS[level] || []).map(function (chip) {
-                return '<button class="chip starter" type="button" data-goal-starter="' + escapeHtml(chip) + '">' + escapeHtml(chip) + "</button>";
-            }).join("") +
-            "</div>" +
+            dropdownHtml({
+                id: "goal-starter",
+                ariaLabel: "Intention starters",
+                placeholder: "Choose a starter…",
+                options: stringOptions(GOAL_STARTERS[level] || []),
+                selected: (GOAL_STARTERS[level] || []).indexOf(draft.text) !== -1 ? draft.text : "",
+                multi: false,
+                optionAttrs: function (opt) {
+                    return 'data-goal-starter="' + escapeHtml(opt.value) + '"';
+                }
+            }) +
             dictateField('<input id="goal-text" name="text" type="text" required placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(draft.text || "") + '">', "goal-text", "this intention") +
             (level === "monthly" || level === "daily"
                 ? '<label for="goal-date">Optional target date</label><input id="goal-date" name="targetDate" type="date" value="' + escapeHtml(draft.targetDate || "") + '">'
@@ -2126,35 +2262,58 @@
     }
 
     function moodEnergyHtml(scope) {
+        var moodOptions = MOOD_LEVELS.map(function (level) {
+            return { value: String(level.value), label: level.value + " · " + level.label };
+        });
+        var energyOptions = ENERGY_LEVELS.map(function (level) {
+            return { value: String(level.value), label: level.value + " · " + level.label };
+        });
         return '<div class="mood-energy">' +
             '<p class="line-label">Mood</p>' +
-            '<div class="pill-row" role="group" aria-label="Mood">' +
-            MOOD_LEVELS.map(function (level) {
-                var on = Number(state.draft.mood) === level.value;
-                return '<button class="pill' + (on ? " selected" : "") + '" type="button" data-mood="' + level.value + '" data-scope="' + scope + '">' +
-                    "<span>" + level.value + "</span><small>" + escapeHtml(level.label) + "</small></button>";
-            }).join("") +
-            "</div>" +
+            dropdownHtml({
+                id: "mood-" + scope,
+                ariaLabel: "Mood",
+                placeholder: "Choose an option…",
+                options: moodOptions,
+                selected: state.draft.mood ? String(state.draft.mood) : "",
+                multi: false,
+                optionAttrs: function (opt) {
+                    return 'data-mood="' + escapeHtml(opt.value) + '" data-scope="' + escapeHtml(scope) + '"';
+                }
+            }) +
             '<p class="line-label">Energy</p>' +
-            '<div class="pill-row" role="group" aria-label="Energy">' +
-            ENERGY_LEVELS.map(function (level) {
-                var on = Number(state.draft.energy) === level.value;
-                return '<button class="pill' + (on ? " selected" : "") + '" type="button" data-energy="' + level.value + '" data-scope="' + scope + '">' +
-                    "<span>" + level.value + "</span><small>" + escapeHtml(level.label) + "</small></button>";
-            }).join("") +
-            "</div>" +
+            dropdownHtml({
+                id: "energy-" + scope,
+                ariaLabel: "Energy",
+                placeholder: "Choose an option…",
+                options: energyOptions,
+                selected: state.draft.energy ? String(state.draft.energy) : "",
+                multi: false,
+                optionAttrs: function (opt) {
+                    return 'data-energy="' + escapeHtml(opt.value) + '" data-scope="' + escapeHtml(scope) + '"';
+                }
+            }) +
             '<p class="hint">One tap is enough. You can skip this if you prefer.</p>' +
             "</div>";
     }
 
     function starterChipsHtml(field, chips, multi) {
         var current = String(state.draft[field] || "");
-        return '<div class="starter-chips" data-chip-field="' + escapeHtml(field) + '">' +
-            chips.map(function (chip) {
-                var on = multi ? current.indexOf(chip) !== -1 : current === chip;
-                return '<button class="chip starter' + (on ? " selected" : "") + '" type="button" data-chip="' + escapeHtml(chip) + '" data-chip-field="' + escapeHtml(field) + '"' + (multi ? ' data-chip-multi="1"' : "") + ">" + escapeHtml(chip) + "</button>";
-            }).join("") +
-            "</div>";
+        var selected = multi
+            ? chips.filter(function (chip) { return current.indexOf(chip) !== -1; })
+            : (chips.indexOf(current) !== -1 ? current : "");
+        return dropdownHtml({
+            id: "chip-" + field,
+            ariaLabel: field,
+            placeholder: multi ? "Choose any that fit…" : "Choose an option…",
+            options: stringOptions(chips),
+            selected: selected,
+            multi: Boolean(multi),
+            optionAttrs: function (opt) {
+                return 'data-chip="' + escapeHtml(opt.value) + '" data-chip-field="' + escapeHtml(field) + '"' +
+                    (multi ? ' data-chip-multi="1"' : "");
+            }
+        });
     }
 
     function optionalNoteField(id, name, value) {
@@ -2383,12 +2542,17 @@
                 '<p class="kicker">Direction</p>' +
                 listenHeading("h1", "What direction do you want today to head?", "morning-direction", "What direction do you want today to head?") +
                 '<div class="card">' +
-                '<div class="choice-list">' +
-                DIRECTIONS.map(function (item) {
-                    var on = state.draft.direction === item;
-                    return '<button class="choice' + (on ? " selected" : "") + '" type="button" data-direction="' + escapeHtml(item) + '">' + escapeHtml(item) + "</button>";
-                }).join("") +
-                "</div>" +
+                dropdownHtml({
+                    id: "direction",
+                    ariaLabel: "Direction",
+                    placeholder: "Choose an option…",
+                    options: stringOptions(DIRECTIONS),
+                    selected: DIRECTIONS.indexOf(state.draft.direction) !== -1 ? state.draft.direction : "",
+                    multi: false,
+                    optionAttrs: function (opt) {
+                        return 'data-direction="' + escapeHtml(opt.value) + '"';
+                    }
+                }) +
                 '<label for="direction-text">Or write your own</label>' +
                 dictateField('<input id="direction-text" type="text" placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.directionCustom || "") + '">', "direction-text", "your direction") +
                 (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
@@ -2406,12 +2570,19 @@
                 '<form class="card" id="moves-form">' +
                 "<h2>Today’s Moves</h2>" +
                 '<p class="hint">Tap a suggestion, or write your own.</p>' +
-                '<div class="starter-chips move-suggestions">' +
-                suggestions.map(function (item) {
-                    var on = state.draft.move1 === item || state.draft.move2 === item;
-                    return '<button class="chip starter' + (on ? " selected" : "") + '" type="button" data-move-suggestion="' + escapeHtml(item) + '">' + escapeHtml(item) + "</button>";
-                }).join("") +
-                "</div>" +
+                dropdownHtml({
+                    id: "move-suggestions",
+                    ariaLabel: "Move suggestions",
+                    placeholder: "Choose a suggestion…",
+                    options: stringOptions(suggestions),
+                    selected: suggestions.filter(function (item) {
+                        return state.draft.move1 === item || state.draft.move2 === item;
+                    }),
+                    multi: true,
+                    optionAttrs: function (opt) {
+                        return 'data-move-suggestion="' + escapeHtml(opt.value) + '"';
+                    }
+                }) +
                 '<label for="move-1">First move</label>' +
                 dictateField('<input id="move-1" name="move1" type="text" required placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.move1 || "") + '">', "move-1", "the first move") +
                 '<label for="move-2">Second move, if you want one</label>' +
@@ -2445,10 +2616,20 @@
             '<p class="kicker">Midday</p>' +
             listenHeading("h1", "Where did your mind just go, and is that where you chose to send it?", "midday-prompt", "Where did your mind just go, and is that where you chose to send it?") +
             '<form class="card" id="midday-form">' +
-            '<div class="choice-list">' +
-            '<button class="choice' + (state.draft.mind === "chosen" ? " selected" : "") + '" type="button" data-mind="chosen">I chose this</button>' +
-            '<button class="choice' + (state.draft.mind === "autopilot" ? " selected" : "") + '" type="button" data-mind="autopilot">Autopilot</button>' +
-            "</div>" +
+            dropdownHtml({
+                id: "midday-mind",
+                ariaLabel: "Where your mind went",
+                placeholder: "Choose an option…",
+                options: [
+                    { value: "chosen", label: "I chose this" },
+                    { value: "autopilot", label: "Autopilot" }
+                ],
+                selected: state.draft.mind || "",
+                multi: false,
+                optionAttrs: function (opt) {
+                    return 'data-mind="' + escapeHtml(opt.value) + '"';
+                }
+            }) +
             '<label for="midday-note">A short reflection</label>' +
             dictateField('<textarea id="midday-note" name="note" placeholder="' + DICTATION_HINT + '">' + escapeHtml(state.draft.note || "") + "</textarea>", "midday-note", "this reflection") +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
@@ -2672,12 +2853,17 @@
             (nextMove
                 ? '<p class="next-move"><strong>From today’s moves.</strong> ' + escapeHtml(nextMove.text) + "</p>"
                 : '<p class="gentle-note">No open move is waiting. Choose a two-minute grounding move below.</p>') +
-            '<div class="starter-chips">' +
-            GROUNDING_MOVES.map(function (item) {
-                var on = state.resetGrounding === item;
-                return '<button class="chip starter' + (on ? " selected" : "") + '" type="button" data-grounding="' + escapeHtml(item) + '">' + escapeHtml(item) + "</button>";
-            }).join("") +
-            "</div>" +
+            dropdownHtml({
+                id: "grounding",
+                ariaLabel: "Grounding move",
+                placeholder: "Choose an option…",
+                options: stringOptions(GROUNDING_MOVES),
+                selected: state.resetGrounding || "",
+                multi: false,
+                optionAttrs: function (opt) {
+                    return 'data-grounding="' + escapeHtml(opt.value) + '"';
+                }
+            }) +
             (state.resetGrounding ? '<p class="save-status" role="status">Next: ' + escapeHtml(state.resetGrounding) + "</p>" : "") +
             "</div>" +
             backToTodayButton();
@@ -2794,12 +2980,17 @@
             "<h1>The ground you chose.</h1>" +
             '<p class="lead">Update these whenever the work asks for a different emphasis. Three to eight is enough.</p>' +
             '<div class="card">' +
-            '<div class="values-grid">' +
-            values.map(function (value) {
-                var on = state.selectedValues.indexOf(value) !== -1;
-                return '<button class="chip' + (on ? " selected" : "") + '" type="button" data-value="' + escapeHtml(value) + '">' + escapeHtml(value) + "</button>";
-            }).join("") +
-            "</div>" +
+            dropdownHtml({
+                id: "profile-values",
+                ariaLabel: "Core values",
+                placeholder: "Choose three to eight values…",
+                options: stringOptions(values),
+                selected: state.selectedValues,
+                multi: true,
+                optionAttrs: function (opt) {
+                    return 'data-value="' + escapeHtml(opt.value) + '"';
+                }
+            }) +
             '<p class="hint">' + state.selectedValues.length + " selected</p>" +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<button class="btn" type="button" data-action="save-values">Save values</button>' +
@@ -2808,6 +2999,7 @@
     }
 
     function render() {
+        captureDropdownScroll();
         if (state.dictateId) captureVisibleDraft();
         stopDictation();
         var session = requireAuth();
@@ -2818,6 +3010,7 @@
 
         if (!session) {
             renderGate();
+            paintDropdownUi();
             return;
         }
 
@@ -2839,6 +3032,7 @@
         else if (state.screen === "history-weekly") renderWeeklySummary();
         else if (state.screen === "values") renderValues(profile);
         else renderToday(profile);
+        paintDropdownUi();
     }
 
     function toggleValue(value) {
@@ -2913,6 +3107,7 @@
         }
         if (state.screen === "morning") persistFlowDraft("morning", morningDraftPayload());
         else if (state.screen === "evening") persistFlowDraft("evening", eveningDraftPayload());
+        if (!multi) closeDropdown();
         render();
     }
 
@@ -3182,8 +3377,22 @@
             return;
         }
 
-        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics]");
+        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle]");
         if (!target) return;
+
+        if (target.hasAttribute("data-dropdown-toggle")) {
+            captureVisibleDraft();
+            captureGoalsDraft();
+            var dropdownId = target.getAttribute("data-dropdown-toggle");
+            if (state.openDropdown === dropdownId) closeDropdown();
+            else {
+                state.openDropdown = dropdownId;
+                dropdownPanelScroll = 0;
+                dropdownJustOpened = true;
+            }
+            render();
+            return;
+        }
 
         if (target.hasAttribute("data-dictate")) {
             startDictation(target.getAttribute("data-dictate"));
@@ -3209,6 +3418,7 @@
             captureGoalsDraft();
             state.goalDraft = state.goalDraft || { text: "", targetDate: "" };
             state.goalDraft.text = target.getAttribute("data-goal-starter");
+            closeDropdown();
             render();
             return;
         }
@@ -3310,6 +3520,7 @@
                 state.draft.energy = Number(target.getAttribute("data-energy"));
             }
             persistCurrentDraft();
+            closeDropdown();
             render();
             return;
         }
@@ -3327,6 +3538,7 @@
         if (target.hasAttribute("data-grounding")) {
             var grounding = target.getAttribute("data-grounding");
             state.resetGrounding = state.resetGrounding === grounding ? "" : grounding;
+            closeDropdown();
             render();
             return;
         }
@@ -3482,6 +3694,7 @@
             state.draft.direction = target.getAttribute("data-direction");
             state.draft.directionCustom = "";
             persistFlowDraft("morning", morningDraftPayload());
+            closeDropdown();
             render();
             return;
         }
@@ -3491,6 +3704,7 @@
             var note = document.getElementById("midday-note");
             if (note) state.draft.note = note.value;
             persistFlowDraft("midday", { mind: state.draft.mind, note: state.draft.note || "" });
+            closeDropdown();
             render();
             return;
         }
@@ -3499,6 +3713,22 @@
             state.historyDate = target.getAttribute("data-history");
             setScreen("history-detail");
         }
+    });
+
+    document.addEventListener("click", function (event) {
+        if (!state.openDropdown) return;
+        if (clickedInsideDropdown(event)) return;
+        captureVisibleDraft();
+        captureGoalsDraft();
+        dismissOpenDropdownDom();
+    });
+
+    document.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape" || !state.openDropdown) return;
+        captureVisibleDraft();
+        captureGoalsDraft();
+        closeDropdown();
+        render();
     });
 
     document.addEventListener("input", function (event) {
@@ -3561,7 +3791,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=16", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=17", { scope: "./" }).catch(function () {});
         });
     }
 
