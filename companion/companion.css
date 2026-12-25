@@ -243,6 +243,94 @@ h2 {
     font-weight: 700;
 }
 
+.guidance-date {
+    color: var(--muted);
+    font-size: 0.78rem;
+    margin-bottom: 6px;
+}
+
+.guidance-audio,
+.guidance-video {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+    border-radius: 14px;
+    background: #0E2949;
+}
+
+.guidance-video {
+    max-height: 220px;
+}
+
+.guidance-coach {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.guidance-upload-toggle,
+.guidance-remove-btn {
+    border: 0;
+    background: transparent;
+    color: var(--ice);
+    font-size: 0.82rem;
+    font-weight: 700;
+    padding: 0;
+    cursor: pointer;
+}
+
+.guidance-remove-btn {
+    color: var(--muted);
+}
+
+.guidance-upload-panel {
+    flex: 1 0 100%;
+    display: grid;
+    gap: 8px;
+    margin-top: 4px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(14, 41, 73, 0.55);
+}
+
+.guidance-file-pick {
+    display: block;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px dashed rgba(185, 236, 255, 0.38);
+    border-radius: 12px;
+    color: var(--ice);
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.guidance-file-pick input[type="file"] {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+
+.guidance-upload-panel .btn {
+    margin-top: 4px;
+}
+
+.guidance-upload-status {
+    color: var(--ice);
+    font-size: 0.86rem;
+}
+
+.guidance-upload-toggle:focus-visible,
+.guidance-remove-btn:focus-visible,
+.guidance-file-pick:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+}
+
 label {
     display: block;
     font-weight: 700;
@@ -1444,7 +1532,10 @@ textarea.sleep-journal {
     .text-btn,
     .focus-timer-trigger,
     .focus-block,
-    .focus-note {
+    .focus-note,
+    .guidance-coach,
+    .guidance-audio,
+    .guidance-video {
         display: none !important;
     }
 

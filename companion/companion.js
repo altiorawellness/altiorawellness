@@ -136,7 +136,14 @@
             remainingMs: 15 * 60 * 1000,
             endsAt: null
         },
-        focusNote: ""
+        focusNote: "",
+        guidanceClip: null,
+        guidanceUploadOpen: false,
+        guidanceUploadTitle: "",
+        guidanceUploadNote: "",
+        guidanceUploadStatus: "",
+        guidanceUploadBusy: false,
+        guidanceUploadFileName: ""
     };
     var dropdownPanelScroll = 0;
     var dropdownJustOpened = false;
@@ -924,6 +931,11 @@
     }
 
     var guidanceAudio = null;
+    var guidanceClipFetched = false;
+    var guidanceClipFetching = false;
+    var guidanceUploadFile = null;
+    var guidanceMediaMemory = { currentTime: 0, paused: true, src: "" };
+    var GUIDANCE_CLIP_MAX_BYTES = 50 * 1024 * 1024;
 
     function stopGuidanceAudio() {
         if (!guidanceAudio) return;
@@ -936,9 +948,22 @@
         } catch (err) {}
     }
 
+    function liveGuidanceMedia() {
+        return document.getElementById("guidance-live-media");
+    }
+
+    function stopLiveGuidanceMedia() {
+        var media = liveGuidanceMedia();
+        if (!media) return;
+        try {
+            media.pause();
+        } catch (err) {}
+    }
+
     function stopSpeech() {
         state.listenId = null;
         stopGuidanceAudio();
+        stopLiveGuidanceMedia();
         if (speechSupported()) {
             try {
                 window.speechSynthesis.cancel();
@@ -970,15 +995,93 @@
         }).join(" ");
     }
 
+    function isBenCoach() {
+        var session = getSession();
+        return Boolean(session && normalizeCode(session.code) === "ben1");
+    }
+
+    function liveGuidanceClip() {
+        var clip = state.guidanceClip;
+        if (!clip || !String(clip.public_url || "").trim()) return null;
+        var mediaType = String(clip.media_type || "").toLowerCase();
+        if (mediaType !== "audio" && mediaType !== "video") return null;
+        return clip;
+    }
+
+    function formatClipDateLabel(value) {
+        var raw = String(value || "").trim();
+        var parts = raw.split("-");
+        if (parts.length !== 3) return raw;
+        var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        if (isNaN(date.getTime())) return raw;
+        return date.toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
+    }
+
     function guidanceListenButton(entry) {
-        var audioUrl = guidanceAudioUrl(entry);
-        if (!audioUrl && !speechSupported()) return "";
+        var clip = liveGuidanceClip();
+        if (!clip) {
+            var audioUrl = guidanceAudioUrl(entry);
+            if (!audioUrl && !speechSupported()) return "";
+        }
         var speaking = state.listenId === "guidance-today";
         return '<button class="listen-btn' + (speaking ? " speaking" : "") + '" type="button" data-guidance-listen="1" aria-pressed="' +
             (speaking ? "true" : "false") + '">' + (speaking ? "Stop" : "Listen") + "</button>";
     }
 
+    function guidanceCoachHtml() {
+        if (!isBenCoach()) return "";
+        var html = '<div class="guidance-coach">' +
+            '<button class="guidance-upload-toggle" type="button" data-action="toggle-guidance-upload">Upload clip</button>';
+        if (liveGuidanceClip()) {
+            html += '<button class="guidance-remove-btn" type="button" data-action="remove-guidance-clip"' +
+                (state.guidanceUploadBusy ? " disabled" : "") + ">Remove clip</button>";
+        }
+        if (state.guidanceUploadOpen) {
+            html += '<div class="guidance-upload-panel">' +
+                '<label class="guidance-file-pick">Choose audio or video' +
+                '<input id="guidance-clip-file" type="file" accept="audio/*,video/*">' +
+                "</label>" +
+                (state.guidanceUploadFileName ? '<p class="hint">' + escapeHtml(state.guidanceUploadFileName) + "</p>" : "") +
+                '<input id="guidance-clip-title" type="text" maxlength="80" placeholder="Optional title" value="' +
+                escapeHtml(state.guidanceUploadTitle || "") + '">' +
+                '<input id="guidance-clip-note" type="text" maxlength="140" placeholder="Optional note" value="' +
+                escapeHtml(state.guidanceUploadNote || "") + '">' +
+                '<button class="btn" type="button" data-action="publish-guidance-clip"' +
+                (state.guidanceUploadBusy ? " disabled" : "") + ">" +
+                (state.guidanceUploadBusy ? "Uploading..." : "Publish to all Companions") + "</button>" +
+                (state.guidanceUploadStatus ? '<p class="guidance-upload-status" role="status">' +
+                    escapeHtml(state.guidanceUploadStatus) + "</p>" : "") +
+                "</div>";
+        }
+        return html + "</div>";
+    }
+
+    function liveGuidanceCardHtml(clip) {
+        var mediaType = String(clip.media_type || "").toLowerCase();
+        var title = String(clip.title || "").trim();
+        var note = String(clip.note || "").trim();
+        var dateLabel = formatClipDateLabel(clip.clip_date);
+        var mediaTag = mediaType === "video"
+            ? '<video id="guidance-live-media" class="guidance-video" controls playsinline preload="metadata" src="' +
+                escapeHtml(clip.public_url) + '"></video>'
+            : '<audio id="guidance-live-media" class="guidance-audio" controls preload="metadata" src="' +
+                escapeHtml(clip.public_url) + '"></audio>';
+        return '<div class="card guidance-card">' +
+            '<div class="guidance-head">' +
+            '<p class="guidance-kicker">From Ben · ' + (mediaType === "video" ? "Video" : "Audio") + "</p>" +
+            guidanceListenButton(null) +
+            "</div>" +
+            (dateLabel ? '<p class="guidance-date">' + escapeHtml(dateLabel) + "</p>" : "") +
+            (title ? "<h2>" + escapeHtml(title) + "</h2>" : "<h2>Today’s clip from Ben</h2>") +
+            (note ? '<p class="guidance-body">' + escapeHtml(note) + "</p>" : "") +
+            mediaTag +
+            guidanceCoachHtml() +
+            "</div>";
+    }
+
     function guidanceCardHtml() {
+        var clip = liveGuidanceClip();
+        if (clip) return liveGuidanceCardHtml(clip);
         var entry = todaysGuidance();
         if (!entry) return "";
         return '<div class="card guidance-card">' +
@@ -990,7 +1093,202 @@
             "<h2>" + escapeHtml(entry.title || "") + "</h2>" +
             '<p class="guidance-body">' + escapeHtml(entry.body || "") + "</p>" +
             (entry.cue ? '<p class="guidance-cue">' + escapeHtml(entry.cue) + "</p>" : "") +
+            guidanceCoachHtml() +
             "</div>";
+    }
+
+    function paintGuidanceListenButton() {
+        var button = document.querySelector("[data-guidance-listen]");
+        if (!button) return;
+        var speaking = state.listenId === "guidance-today";
+        button.textContent = speaking ? "Stop" : "Listen";
+        button.classList.toggle("speaking", speaking);
+        button.setAttribute("aria-pressed", speaking ? "true" : "false");
+    }
+
+    function bindLiveGuidanceMedia() {
+        var media = liveGuidanceMedia();
+        if (!media) return;
+        media.onplay = function () {
+            state.listenId = "guidance-today";
+            paintGuidanceListenButton();
+        };
+        media.onpause = function () {
+            if (state.listenId === "guidance-today") {
+                state.listenId = null;
+                paintGuidanceListenButton();
+            }
+        };
+        media.onended = function () {
+            state.listenId = null;
+            paintGuidanceListenButton();
+        };
+        if (guidanceMediaMemory.src && media.currentSrc === guidanceMediaMemory.src && !guidanceMediaMemory.paused) {
+            try {
+                media.currentTime = guidanceMediaMemory.currentTime || 0;
+                media.play();
+            } catch (err) {}
+        }
+    }
+
+    function captureLiveGuidanceMedia() {
+        var media = liveGuidanceMedia();
+        if (!media) {
+            guidanceMediaMemory = { currentTime: 0, paused: true, src: "" };
+            return;
+        }
+        guidanceMediaMemory = {
+            currentTime: media.currentTime || 0,
+            paused: media.paused,
+            src: media.currentSrc || media.src || ""
+        };
+    }
+
+    function ensureGuidanceClip() {
+        if (guidanceClipFetched || guidanceClipFetching) return;
+        if (!window.AltioraCloud || typeof window.AltioraCloud.fetchLatestGuidanceClip !== "function") {
+            guidanceClipFetched = true;
+            return;
+        }
+        if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+        guidanceClipFetching = true;
+        window.AltioraCloud.fetchLatestGuidanceClip().then(function (clip) {
+            guidanceClipFetching = false;
+            guidanceClipFetched = true;
+            state.guidanceClip = clip || null;
+            if (state.screen === "today") render();
+        }).catch(function () {
+            guidanceClipFetching = false;
+            guidanceClipFetched = true;
+            state.guidanceClip = null;
+        });
+    }
+
+    function captureGuidanceUploadDraft() {
+        var title = document.getElementById("guidance-clip-title");
+        var note = document.getElementById("guidance-clip-note");
+        if (title) state.guidanceUploadTitle = title.value;
+        if (note) state.guidanceUploadNote = note.value;
+    }
+
+    function toggleGuidanceUploadPanel() {
+        if (!isBenCoach()) return;
+        captureGuidanceUploadDraft();
+        state.guidanceUploadOpen = !state.guidanceUploadOpen;
+        if (!state.guidanceUploadOpen) state.guidanceUploadStatus = "";
+        render();
+    }
+
+    function publishGuidanceClip() {
+        if (!isBenCoach() || state.guidanceUploadBusy) return;
+        captureGuidanceUploadDraft();
+        if (!guidanceUploadFile) {
+            state.guidanceUploadStatus = "Choose an audio or video clip first.";
+            render();
+            return;
+        }
+        if (guidanceUploadFile.size > GUIDANCE_CLIP_MAX_BYTES) {
+            state.guidanceUploadStatus = "That clip is over 50 MB. Choose a smaller file.";
+            render();
+            return;
+        }
+        var session = getSession();
+        if (!session || !window.AltioraCloud || typeof window.AltioraCloud.uploadGuidanceClip !== "function") {
+            state.guidanceUploadStatus = "Could not publish the clip. Try again in a moment.";
+            render();
+            return;
+        }
+        state.guidanceUploadBusy = true;
+        state.guidanceUploadStatus = "Uploading...";
+        render();
+        window.AltioraCloud.clientKey(session.email, session.code).then(function (key) {
+            return window.AltioraCloud.uploadGuidanceClip(
+                key,
+                guidanceUploadFile,
+                state.guidanceUploadTitle,
+                state.guidanceUploadNote,
+                todayKey()
+            );
+        }).then(function (clip) {
+            state.guidanceUploadBusy = false;
+            if (!clip) {
+                state.guidanceUploadStatus = "Could not publish the clip. Try again in a moment.";
+                render();
+                return;
+            }
+            guidanceUploadFile = null;
+            state.guidanceUploadFileName = "";
+            guidanceClipFetched = true;
+            state.guidanceUploadStatus = "Published to all Companions";
+            if (window.AltioraCloud && typeof window.AltioraCloud.fetchLatestGuidanceClip === "function") {
+                return window.AltioraCloud.fetchLatestGuidanceClip().then(function (latest) {
+                    state.guidanceClip = latest || clip;
+                    render();
+                });
+            }
+            state.guidanceClip = clip;
+            render();
+        }).catch(function () {
+            state.guidanceUploadBusy = false;
+            state.guidanceUploadStatus = "Could not publish the clip. Try again in a moment.";
+            render();
+        });
+    }
+
+    function removeGuidanceClip() {
+        if (!isBenCoach() || state.guidanceUploadBusy) return;
+        var clip = liveGuidanceClip();
+        var clipDate = clip && clip.clip_date ? clip.clip_date : todayKey();
+        var session = getSession();
+        if (!session || !window.AltioraCloud || typeof window.AltioraCloud.deleteGuidanceClip !== "function") {
+            state.guidanceUploadStatus = "Could not remove the clip. Try again in a moment.";
+            render();
+            return;
+        }
+        state.guidanceUploadBusy = true;
+        state.guidanceUploadStatus = "Removing clip...";
+        render();
+        window.AltioraCloud.clientKey(session.email, session.code).then(function (key) {
+            return window.AltioraCloud.deleteGuidanceClip(key, clipDate);
+        }).then(function (result) {
+            state.guidanceUploadBusy = false;
+            if (!result) {
+                state.guidanceUploadStatus = "Could not remove the clip. Try again in a moment.";
+                render();
+                return;
+            }
+            state.guidanceClip = null;
+            guidanceClipFetched = true;
+            state.guidanceUploadStatus = "";
+            render();
+        }).catch(function () {
+            state.guidanceUploadBusy = false;
+            state.guidanceUploadStatus = "Could not remove the clip. Try again in a moment.";
+            render();
+        });
+    }
+
+    function toggleLiveGuidanceMedia() {
+        var media = liveGuidanceMedia();
+        if (!media) return;
+        captureVisibleDraft();
+        if (!media.paused) {
+            media.pause();
+            state.listenId = null;
+            paintGuidanceListenButton();
+            return;
+        }
+        stopDictation();
+        stopSpeech();
+        var playAttempt = media.play();
+        state.listenId = "guidance-today";
+        paintGuidanceListenButton();
+        if (playAttempt && typeof playAttempt.catch === "function") {
+            playAttempt.catch(function () {
+                state.listenId = null;
+                paintGuidanceListenButton();
+            });
+        }
     }
 
     function playGuidanceClip(entry, audioUrl) {
@@ -1027,6 +1325,10 @@
     }
 
     function toggleGuidanceListen() {
+        if (liveGuidanceClip()) {
+            toggleLiveGuidanceMedia();
+            return;
+        }
         var entry = todaysGuidance();
         if (!entry) return;
         captureVisibleDraft();
@@ -2331,6 +2633,7 @@
     }
 
     function renderToday(profile) {
+        ensureGuidanceClip();
         var key = todayKey();
         var day = getDay(key);
         var morningDone = Boolean(day.morning && day.morning.complete);
@@ -3313,6 +3616,8 @@
     function render() {
         captureDropdownScroll();
         if (state.dictateId) captureVisibleDraft();
+        captureGuidanceUploadDraft();
+        captureLiveGuidanceMedia();
         stopDictation();
         var session = requireAuth();
         var profile = session ? getProfile() : null;
@@ -3347,6 +3652,7 @@
         if (state.screen === "today" && state.focusTimer.phase === "running") {
             startFocusTicker();
         }
+        if (state.screen === "today") bindLiveGuidanceMedia();
         paintDropdownUi();
     }
 
@@ -3875,11 +4181,24 @@
                 clearSession();
                 state.screen = "gate";
                 state.draft = {};
+                state.guidanceUploadOpen = false;
+                state.guidanceUploadTitle = "";
+                state.guidanceUploadNote = "";
+                state.guidanceUploadStatus = "";
+                state.guidanceUploadBusy = false;
+                state.guidanceUploadFileName = "";
+                guidanceUploadFile = null;
                 render();
             } else if (action === "save-values") {
                 saveValues();
             } else if (action === "save-moves") {
                 saveTodayMoves();
+            } else if (action === "toggle-guidance-upload") {
+                toggleGuidanceUploadPanel();
+            } else if (action === "publish-guidance-clip") {
+                publishGuidanceClip();
+            } else if (action === "remove-guidance-clip") {
+                removeGuidanceClip();
             } else if (action === "open-reset") {
                 state.resetGrounding = "";
                 setScreen("reset");
@@ -4107,6 +4426,10 @@
     });
 
     document.addEventListener("input", function (event) {
+        if (event.target.id === "guidance-clip-title" || event.target.id === "guidance-clip-note") {
+            captureGuidanceUploadDraft();
+            return;
+        }
         if (!event.target.matches("textarea, input[type='text'], input[type='date'], input[type='time']")) return;
         if (state.dictateId && event.target.id === state.dictateId && !dictateSession.applying) {
             stopDictation();
@@ -4132,6 +4455,14 @@
             var file = input.files && input.files[0];
             input.value = "";
             importBackupFile(file);
+            return;
+        }
+        if (input.id === "guidance-clip-file") {
+            captureGuidanceUploadDraft();
+            guidanceUploadFile = input.files && input.files[0] ? input.files[0] : null;
+            state.guidanceUploadFileName = guidanceUploadFile ? guidanceUploadFile.name : "";
+            state.guidanceUploadStatus = "";
+            render();
             return;
         }
         if (!input.matches("[data-move]")) return;
@@ -4175,7 +4506,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=19", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=20", { scope: "./" }).catch(function () {});
         });
     }
 

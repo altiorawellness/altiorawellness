@@ -170,6 +170,83 @@
         if (typeof fn === "function") listeners.push(fn);
     }
 
+    function canReachCloud() {
+        if (!isConfigured()) return false;
+        if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+        return true;
+    }
+
+    function publicHeaders() {
+        var cfg = config();
+        return {
+            apikey: cfg.key,
+            Authorization: "Bearer " + cfg.key
+        };
+    }
+
+    function fetchLatestGuidanceClip() {
+        if (!canReachCloud()) return Promise.resolve(null);
+        var cfg = config();
+        return fetch(cfg.url + "/rest/v1/guidance_clips?select=clip_date,title,note,media_type,public_url,mime_type,updated_at&order=updated_at.desc&limit=1", {
+            method: "GET",
+            headers: publicHeaders()
+        }).then(function (response) {
+            if (!response.ok) return null;
+            return response.json();
+        }).then(function (rows) {
+            if (!rows || !rows.length) return null;
+            return rows[0] || null;
+        }).catch(function () {
+            return null;
+        });
+    }
+
+    function uploadGuidanceClip(clientKeyValue, file, title, note, clipDate) {
+        if (!canReachCloud() || !clientKeyValue || !file) return Promise.resolve(null);
+        var cfg = config();
+        var body = new FormData();
+        body.append("file", file);
+        if (title) body.append("title", String(title));
+        if (note) body.append("note", String(note));
+        if (clipDate) body.append("clip_date", String(clipDate));
+        var headers = publicHeaders();
+        headers["x-altiora-client-key"] = clientKeyValue;
+        return fetch(cfg.url + "/functions/v1/guidance-clip", {
+            method: "POST",
+            headers: headers,
+            body: body
+        }).then(function (response) {
+            if (!response.ok) return null;
+            return response.json();
+        }).then(function (result) {
+            if (!result || result.ok !== true) return null;
+            return result.clip || result;
+        }).catch(function () {
+            return null;
+        });
+    }
+
+    function deleteGuidanceClip(clientKeyValue, clipDate) {
+        if (!canReachCloud() || !clientKeyValue || !clipDate) return Promise.resolve(null);
+        var cfg = config();
+        var headers = publicHeaders();
+        headers["Content-Type"] = "application/json";
+        headers["x-altiora-client-key"] = clientKeyValue;
+        return fetch(cfg.url + "/functions/v1/guidance-clip", {
+            method: "DELETE",
+            headers: headers,
+            body: JSON.stringify({ clip_date: clipDate })
+        }).then(function (response) {
+            if (!response.ok) return null;
+            return response.json();
+        }).then(function (result) {
+            if (!result || result.ok !== true) return null;
+            return result;
+        }).catch(function () {
+            return null;
+        });
+    }
+
     if (typeof window !== "undefined") {
         window.addEventListener("online", function () {
             if (isConfigured()) setStatus("syncing");
@@ -193,6 +270,9 @@
         onStatus: onStatus,
         clientKey: clientKey,
         pull: pull,
-        push: push
+        push: push,
+        fetchLatestGuidanceClip: fetchLatestGuidanceClip,
+        uploadGuidanceClip: uploadGuidanceClip,
+        deleteGuidanceClip: deleteGuidanceClip
     };
 })();
