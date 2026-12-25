@@ -190,6 +190,59 @@ h2 {
     margin-top: 14px;
 }
 
+.guidance-card {
+    margin-top: 14px;
+    padding: 16px 16px 14px;
+    background: linear-gradient(180deg, #174375 0%, #0E2949 100%);
+}
+
+.guidance-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.guidance-kicker {
+    flex: 1;
+    min-width: 0;
+    color: var(--ice);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1.35;
+}
+
+.guidance-theme {
+    color: var(--gold);
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+}
+
+.guidance-card h2 {
+    font-size: 1.18rem;
+    margin-bottom: 8px;
+}
+
+.guidance-body {
+    color: var(--ink);
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+.guidance-cue {
+    margin-top: 10px;
+    color: var(--ice);
+    font-size: 0.9rem;
+    line-height: 1.45;
+    font-weight: 700;
+}
+
 label {
     display: block;
     font-weight: 700;

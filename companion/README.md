@@ -5,6 +5,7 @@ Daily client companion for active Altiora Wellness coaching clients.
 - Live path: `https://altiorawellness.ca/companion/`
 - Access list: `companion/clients.js`
 - Quote bank: `companion/quotes.js`
+- Daily 60-second guidance from Ben: `companion/guidance.js`
 - Phase 2 adds a Weekly Summary in History, a Goals tab (daily, monthly, yearly, lifetime), a current-month calendar with Google Calendar and `.ics` export, and optional Listen read-outs. All of this stays on-device in `localStorage`.
 - History can download a weekly `.txt` summary and export or restore a full `.json` backup.
 - Cross-device sync lives in `cloud-config.js`, `cloud-sync.js`, and `supabase-schema.sql`. The live site uses the public Supabase project URL and anon key in `cloud-config.js`.

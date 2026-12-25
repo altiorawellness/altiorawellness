@@ -923,13 +923,126 @@
         return typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance === "function";
     }
 
+    var guidanceAudio = null;
+
+    function stopGuidanceAudio() {
+        if (!guidanceAudio) return;
+        guidanceAudio.onended = null;
+        guidanceAudio.onerror = null;
+        try {
+            guidanceAudio.pause();
+            guidanceAudio.removeAttribute("src");
+            guidanceAudio.load();
+        } catch (err) {}
+    }
+
     function stopSpeech() {
         state.listenId = null;
+        stopGuidanceAudio();
         if (speechSupported()) {
             try {
                 window.speechSynthesis.cancel();
             } catch (err) {}
         }
+    }
+
+    function todaysGuidance() {
+        if (typeof window.ALTIORA_GUIDANCE_FOR_DATE === "function") {
+            return window.ALTIORA_GUIDANCE_FOR_DATE(new Date());
+        }
+        var entries = window.ALTIORA_GUIDANCE || [];
+        if (!entries.length) return null;
+        var now = new Date();
+        var start = Date.UTC(now.getFullYear(), 0, 1);
+        var today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+        var dayOfYear = Math.floor((today - start) / 86400000) + 1;
+        return entries[dayOfYear % entries.length];
+    }
+
+    function guidanceAudioUrl(entry) {
+        return String((entry && entry.audioUrl) || "").trim();
+    }
+
+    function guidanceSpokenText(entry) {
+        if (!entry) return "";
+        return [entry.title, entry.body, entry.cue].filter(function (part) {
+            return String(part || "").trim();
+        }).join(" ");
+    }
+
+    function guidanceListenButton(entry) {
+        var audioUrl = guidanceAudioUrl(entry);
+        if (!audioUrl && !speechSupported()) return "";
+        var speaking = state.listenId === "guidance-today";
+        return '<button class="listen-btn' + (speaking ? " speaking" : "") + '" type="button" data-guidance-listen="1" aria-pressed="' +
+            (speaking ? "true" : "false") + '">' + (speaking ? "Stop" : "Listen") + "</button>";
+    }
+
+    function guidanceCardHtml() {
+        var entry = todaysGuidance();
+        if (!entry) return "";
+        return '<div class="card guidance-card">' +
+            '<div class="guidance-head">' +
+            '<p class="guidance-kicker">From Ben · Today\'s 60-Second Guidance</p>' +
+            guidanceListenButton(entry) +
+            "</div>" +
+            '<p class="guidance-theme">' + escapeHtml(entry.theme || "") + "</p>" +
+            "<h2>" + escapeHtml(entry.title || "") + "</h2>" +
+            '<p class="guidance-body">' + escapeHtml(entry.body || "") + "</p>" +
+            (entry.cue ? '<p class="guidance-cue">' + escapeHtml(entry.cue) + "</p>" : "") +
+            "</div>";
+    }
+
+    function playGuidanceClip(entry, audioUrl) {
+        if (typeof window.Audio !== "function") {
+            speakOrStop("guidance-today", guidanceSpokenText(entry));
+            return;
+        }
+        if (!guidanceAudio) guidanceAudio = new window.Audio();
+        guidanceAudio.onended = function () {
+            if (state.listenId === "guidance-today") {
+                state.listenId = null;
+                render();
+            }
+        };
+        guidanceAudio.onerror = function () {
+            if (state.listenId !== "guidance-today") return;
+            state.listenId = null;
+            speakOrStop("guidance-today", guidanceSpokenText(entry));
+        };
+        try {
+            guidanceAudio.pause();
+        } catch (err) {}
+        guidanceAudio.src = audioUrl;
+        state.listenId = "guidance-today";
+        var playAttempt = guidanceAudio.play();
+        if (playAttempt && typeof playAttempt.catch === "function") {
+            playAttempt.catch(function () {
+                if (state.listenId !== "guidance-today") return;
+                state.listenId = null;
+                speakOrStop("guidance-today", guidanceSpokenText(entry));
+            });
+        }
+        render();
+    }
+
+    function toggleGuidanceListen() {
+        var entry = todaysGuidance();
+        if (!entry) return;
+        captureVisibleDraft();
+        if (state.listenId === "guidance-today") {
+            stopSpeech();
+            render();
+            return;
+        }
+        stopDictation();
+        stopSpeech();
+        var audioUrl = guidanceAudioUrl(entry);
+        if (audioUrl) {
+            playGuidanceClip(entry, audioUrl);
+            return;
+        }
+        speakOrStop("guidance-today", guidanceSpokenText(entry));
     }
 
     function listenButton(id, text) {
@@ -2261,6 +2374,7 @@
             "<strong>Reset</strong>" +
             "<small>A one-minute pause for a hard moment, urge, or stress.</small>" +
             "</button>" +
+            guidanceCardHtml() +
             '<div class="stack" style="margin-top:18px;">' +
             flowCard("morning", "Morning", morningDone ? "Direction set for today" : "Values, a Stoic line, and today’s direction", morningDone, suggested === "morning") +
             flowCard("midday", "Midday", middayDone ? "Awareness check saved" : "Where did your mind just go?", middayDone, suggested === "midday") +
@@ -3579,7 +3693,7 @@
             return;
         }
 
-        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle], [data-focus-min]");
+        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-guidance-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle], [data-focus-min]");
         if (!target) return;
 
         if (target.hasAttribute("data-dropdown-toggle")) {
@@ -3603,6 +3717,11 @@
 
         if (target.hasAttribute("data-listen")) {
             speakOrStop(target.getAttribute("data-listen"), target.getAttribute("data-listen-text"));
+            return;
+        }
+
+        if (target.hasAttribute("data-guidance-listen")) {
+            toggleGuidanceListen();
             return;
         }
 
@@ -3750,6 +3869,7 @@
             if (action === "sign-out") {
                 persistCurrentDraft();
                 stopSpeech();
+                stopDictation();
                 resetFocusTimer(false);
                 state.focusNote = "";
                 clearSession();
@@ -4028,6 +4148,7 @@
     });
 
     window.addEventListener("pagehide", function () {
+        stopSpeech();
         stopDictation();
         persistCurrentDraft();
         clearFocusTicker();
@@ -4054,7 +4175,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=18", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=19", { scope: "./" }).catch(function () {});
         });
     }
 
