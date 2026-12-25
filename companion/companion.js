@@ -88,12 +88,34 @@
         "Step outside for 2 minutes",
         "Text someone steady"
     ];
-    var BREATH_PHASES = [
-        { name: "Inhale", seconds: 4, scale: 1.18 },
-        { name: "Hold", seconds: 4, scale: 1.18 },
-        { name: "Exhale", seconds: 6, scale: 0.82 }
-    ];
-    var BREATH_TOTAL_MS = 60 * 1000;
+    var BREATH_ROUNDS = 4;
+    var BREATH_SCALE_MIN = 0.82;
+    var BREATH_SCALE_MAX = 1.18;
+    var BREATH_MODES = {
+        settle: {
+            id: "settle",
+            label: "Settle",
+            subtitle: "Longer exhale to calm down and steady yourself.",
+            cue: "Set both feet on the ground. Inhale for 4, hold for 4, exhale for 6. Let the next breath arrive and leave. Nothing needs to be solved in this minute.",
+            phases: [
+                { name: "Inhale", seconds: 4, from: 0.82, to: 1.18 },
+                { name: "Hold", seconds: 4, from: 1.18, to: 1.18 },
+                { name: "Exhale", seconds: 6, from: 1.18, to: 0.82 }
+            ]
+        },
+        focus: {
+            id: "focus",
+            label: "Focus",
+            subtitle: "Box breathing to sharpen focus and clear fog.",
+            cue: "Set both feet on the ground. Inhale for 4, hold for 4, exhale for 4, hold for 4. Follow the circle and let the next breath arrive. Nothing needs to be solved in this minute.",
+            phases: [
+                { name: "Inhale", seconds: 4, from: 0.82, to: 1.18 },
+                { name: "Hold", seconds: 4, from: 1.18, to: 1.18 },
+                { name: "Exhale", seconds: 4, from: 1.18, to: 0.82 },
+                { name: "Hold", seconds: 4, from: 0.82, to: 0.82 }
+            ]
+        }
+    };
 
     var viewEl = document.getElementById("view");
     var navEl = document.getElementById("bottom-nav");
@@ -111,7 +133,8 @@
             running: false,
             elapsedMs: 0,
             startedAt: null,
-            complete: false
+            complete: false,
+            mode: "settle"
         },
         resetGrounding: "",
         goalLevel: "monthly",
@@ -154,6 +177,7 @@
 
     var movesSaveFlashTimer = null;
     var resetTimerInterval = null;
+    var lastBreathPhaseKey = "";
     var focusTimerInterval = null;
     var focusNoteTimer = null;
     var FOCUS_DURATIONS = [10, 15, 25];
@@ -204,7 +228,19 @@
         ]
     };
     var WEEKLY_QUESTION = "What's one pattern from this week you want to carry forward—or shift—next week?";
-    var BREATH_CUE = "Set both feet on the ground. Inhale for 4, hold for 4, exhale for 6. Let the next breath arrive and leave. Nothing needs to be solved in this minute.";
+    function currentBreathMode() {
+        return BREATH_MODES[state.resetTimer.mode] || BREATH_MODES.settle;
+    }
+
+    function breathCue() {
+        return currentBreathMode().cue;
+    }
+
+    function breathPatternHint() {
+        return currentBreathMode().phases.map(function (phase) {
+            return phase.name + " " + phase.seconds;
+        }).join(" · ");
+    }
     var GROUNDING_CUE = "If the minute is complete, choose one small grounding move: drink a glass of water, step outside for two minutes, or text someone steady.";
 
     function todayKey(date) {
@@ -758,7 +794,7 @@
 
     function setScreen(screen, options) {
         if (state.screen === "reset" && screen !== "reset") {
-            stopResetTimer(false);
+            resetBreathSession(true);
         }
         if (state.screen === "today" && screen !== "today") {
             clearFocusTicker();
@@ -3620,61 +3656,133 @@
         startFocusTicker();
     }
 
+    function breathCycleMs() {
+        return currentBreathMode().phases.reduce(function (sum, phase) {
+            return sum + (phase.seconds * 1000);
+        }, 0);
+    }
+
+    function breathTotalMs() {
+        return breathCycleMs() * BREATH_ROUNDS;
+    }
+
     function breathPhaseAt(elapsedMs) {
-        var cycleMs = 14 * 1000;
-        var inCycle = elapsedMs % cycleMs;
+        var phases = currentBreathMode().phases;
+        var cycleMs = breathCycleMs();
+        var safeElapsed = Math.max(0, elapsedMs);
+        var roundIndex = Math.min(BREATH_ROUNDS - 1, Math.floor(safeElapsed / cycleMs));
+        var inCycle = safeElapsed >= breathTotalMs() ? cycleMs : (safeElapsed % cycleMs);
         var cursor = 0;
-        for (var i = 0; i < BREATH_PHASES.length; i += 1) {
-            var span = BREATH_PHASES[i].seconds * 1000;
-            if (inCycle < cursor + span) {
+        for (var i = 0; i < phases.length; i += 1) {
+            var span = phases[i].seconds * 1000;
+            if (inCycle < cursor + span || i === phases.length - 1) {
+                var intoPhase = Math.max(0, Math.min(span, inCycle - cursor));
                 return {
-                    phase: BREATH_PHASES[i],
-                    progress: (inCycle - cursor) / span
+                    phase: phases[i],
+                    phaseIndex: i,
+                    round: roundIndex + 1,
+                    progress: span ? intoPhase / span : 0,
+                    remainingMs: Math.max(0, span - intoPhase)
                 };
             }
             cursor += span;
         }
-        return { phase: BREATH_PHASES[0], progress: 0 };
+        return {
+            phase: phases[0],
+            phaseIndex: 0,
+            round: 1,
+            progress: 0,
+            remainingMs: phases[0].seconds * 1000
+        };
     }
 
     function currentResetElapsed() {
         var timer = state.resetTimer;
+        var total = breathTotalMs();
         if (timer.running && timer.startedAt) {
-            return Math.min(BREATH_TOTAL_MS, timer.elapsedMs + (Date.now() - timer.startedAt));
+            return Math.min(total, timer.elapsedMs + (Date.now() - timer.startedAt));
         }
-        return Math.min(BREATH_TOTAL_MS, timer.elapsedMs);
+        return Math.min(total, timer.elapsedMs);
+    }
+
+    function prefersReducedMotion() {
+        return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    }
+
+    function paintBreathOrb(info, running) {
+        var orb = document.getElementById("breath-orb");
+        if (!orb) return;
+
+        if (!running) {
+            lastBreathPhaseKey = "";
+            orb.style.transition = prefersReducedMotion() ? "none" : "transform 320ms ease";
+            orb.style.transform = "scale(1)";
+            return;
+        }
+
+        var key = state.resetTimer.mode + ":" + info.round + ":" + info.phaseIndex;
+        var scale = info.phase.from + ((info.phase.to - info.phase.from) * info.progress);
+        if (prefersReducedMotion()) {
+            orb.style.transition = "none";
+            orb.style.transform = "scale(" + scale.toFixed(3) + ")";
+            lastBreathPhaseKey = key;
+            return;
+        }
+
+        if (key !== lastBreathPhaseKey) {
+            lastBreathPhaseKey = key;
+            if (info.phase.from === info.phase.to) {
+                orb.style.transition = "none";
+                orb.style.transform = "scale(" + info.phase.to.toFixed(3) + ")";
+            } else {
+                orb.style.transition = "none";
+                orb.style.transform = "scale(" + info.phase.from.toFixed(3) + ")";
+                void orb.offsetWidth;
+                orb.style.transition = "transform " + Math.max(80, Math.round(info.remainingMs)) + "ms ease-in-out";
+                orb.style.transform = "scale(" + info.phase.to.toFixed(3) + ")";
+            }
+        }
     }
 
     function paintResetTimer() {
         var orb = document.getElementById("breath-orb");
         var phaseEl = document.getElementById("breath-phase");
-        var remainEl = document.getElementById("breath-remaining");
+        var countEl = document.getElementById("breath-count");
+        var roundEl = document.getElementById("breath-round");
         var statusEl = document.getElementById("breath-status");
-        if (!orb || !phaseEl || !remainEl) return;
+        if (!orb || !phaseEl || !countEl || !roundEl) return;
 
         var elapsed = currentResetElapsed();
-        var remaining = Math.max(0, Math.ceil((BREATH_TOTAL_MS - elapsed) / 1000));
         var info = breathPhaseAt(elapsed);
-        var scale = 1;
-        if (state.resetTimer.running || elapsed > 0) {
-            if (info.phase.name === "Inhale") {
-                scale = 0.82 + (0.36 * info.progress);
-            } else if (info.phase.name === "Hold") {
-                scale = 1.18;
-            } else {
-                scale = 1.18 - (0.36 * info.progress);
-            }
+        var running = state.resetTimer.running;
+        var complete = state.resetTimer.complete;
+        var count = Math.max(1, Math.ceil(info.remainingMs / 1000));
+
+        paintBreathOrb(info, running && !complete);
+
+        if (complete) {
+            phaseEl.textContent = "Rest";
+            countEl.textContent = "";
+            roundEl.textContent = BREATH_ROUNDS + " rounds complete";
+        } else if (running) {
+            phaseEl.textContent = info.phase.name;
+            countEl.textContent = String(count);
+            roundEl.textContent = "Round " + info.round + " of " + BREATH_ROUNDS;
+        } else {
+            phaseEl.textContent = "Ready";
+            countEl.textContent = "";
+            roundEl.textContent = "Round 1 of " + BREATH_ROUNDS;
         }
-        orb.style.transform = "scale(" + scale.toFixed(3) + ")";
-        phaseEl.textContent = state.resetTimer.complete ? "Rest" : (state.resetTimer.running || elapsed > 0 ? info.phase.name : "Ready");
-        remainEl.textContent = remaining + "s";
+
         if (statusEl) {
-            statusEl.textContent = state.resetTimer.complete
-                ? "That’s a full minute. Stay if you need to, or take the next small move."
-                : "Inhale for 4, hold for 4, exhale for 6.";
+            statusEl.textContent = complete
+                ? "That’s four calm rounds. Stay if you need to, or take the next small move."
+                : breathPatternHint();
         }
-        if (elapsed >= BREATH_TOTAL_MS && state.resetTimer.running) {
+
+        if (elapsed >= breathTotalMs() && running) {
             stopResetTimer(true);
+            render();
         }
     }
 
@@ -3684,15 +3792,55 @@
         paintResetTimer();
     }
 
-    function stopResetTimer(complete) {
-        var elapsed = currentResetElapsed();
-        state.resetTimer.running = false;
-        state.resetTimer.startedAt = null;
-        state.resetTimer.elapsedMs = complete ? BREATH_TOTAL_MS : elapsed;
-        state.resetTimer.complete = Boolean(complete) || elapsed >= BREATH_TOTAL_MS;
+    function clearResetTicker() {
         window.clearInterval(resetTimerInterval);
         resetTimerInterval = null;
+        lastBreathPhaseKey = "";
+    }
+
+    function resetBreathSession(keepMode) {
+        var mode = keepMode === false ? "settle" : (state.resetTimer.mode || "settle");
+        clearResetTicker();
+        state.resetTimer.running = false;
+        state.resetTimer.startedAt = null;
+        state.resetTimer.elapsedMs = 0;
+        state.resetTimer.complete = false;
+        state.resetTimer.mode = BREATH_MODES[mode] ? mode : "settle";
+    }
+
+    function stopResetTimer(complete) {
+        var elapsed = currentResetElapsed();
+        var total = breathTotalMs();
+        state.resetTimer.running = false;
+        state.resetTimer.startedAt = null;
+        state.resetTimer.elapsedMs = complete ? total : elapsed;
+        state.resetTimer.complete = Boolean(complete) || elapsed >= total;
+        clearResetTicker();
         if (state.screen === "reset") paintResetTimer();
+    }
+
+    function breathModeToggleHtml() {
+        var mode = currentBreathMode();
+        return '<div class="breath-modes" role="tablist" aria-label="Breathing mode">' +
+            ["settle", "focus"].map(function (id) {
+                var selected = mode.id === id;
+                return '<button class="breath-mode' + (selected ? " selected" : "") +
+                    '" type="button" role="tab" data-breath-mode="' + id +
+                    '" aria-selected="' + (selected ? "true" : "false") + '">' +
+                    BREATH_MODES[id].label + "</button>";
+            }).join("") +
+            "</div>" +
+            '<p class="breath-mode-copy" id="breath-mode-copy">' + escapeHtml(mode.subtitle) + "</p>";
+    }
+
+    function breathActionHtml() {
+        if (state.resetTimer.complete) {
+            return '<button class="btn" type="button" data-action="breath-again">Another set</button>';
+        }
+        if (state.resetTimer.running) {
+            return '<button class="btn" type="button" data-action="breath-stop">Stop</button>';
+        }
+        return '<button class="btn" type="button" data-action="breath-start">Start</button>';
     }
 
     function renderReset(profile) {
@@ -3701,25 +3849,23 @@
         var morning = day.morning || {};
         var quote = (morning.quote || day.todayQuote || ensureTodayQuote(profile));
         var nextMove = firstUncheckedMove(morning);
-        var remaining = Math.max(0, Math.ceil((BREATH_TOTAL_MS - currentResetElapsed()) / 1000));
+        var mode = currentBreathMode();
 
         viewEl.innerHTML =
             '<p class="kicker">Reset</p>' +
             "<h1>One quiet minute.</h1>" +
             '<p class="lead">Nothing to solve yet. Breathe, remember the line, then take one small next move.</p>' +
             '<div class="card reset-flow">' +
-            '<div class="listen-row"><h2>Breathing</h2>' + listenButton("reset-breath", BREATH_CUE) + "</div>" +
+            '<div class="listen-row"><h2>Breathing</h2>' + listenButton("reset-breath", breathCue()) + "</div>" +
+            breathModeToggleHtml() +
             '<div class="breath-stage">' +
             '<div class="breath-orb" id="breath-orb" aria-hidden="true"></div>' +
-            '<p class="breath-phase" id="breath-phase">' + (state.resetTimer.complete ? "Rest" : "Ready") + "</p>" +
-            '<p class="breath-remaining" id="breath-remaining">' + remaining + "s</p>" +
-            '<p class="hint" id="breath-status">Inhale for 4, hold for 4, exhale for 6.</p>' +
+            '<p class="breath-phase" id="breath-phase" aria-live="polite">' + (state.resetTimer.complete ? "Rest" : "Ready") + "</p>" +
+            '<p class="breath-count" id="breath-count" aria-live="polite"></p>' +
+            '<p class="breath-round" id="breath-round">Round 1 of 4</p>' +
+            '<p class="hint" id="breath-status">' + escapeHtml(breathPatternHint()) + "</p>" +
             "</div>" +
-            '<div class="btn-row breath-controls">' +
-            '<button class="btn" type="button" data-action="breath-start">' + (state.resetTimer.running ? "Running" : "Start") + "</button>" +
-            '<button class="btn secondary" type="button" data-action="breath-pause">Pause</button>' +
-            "</div>" +
-            '<button class="btn secondary" type="button" data-action="breath-reset">Reset timer</button>' +
+            '<div class="breath-controls">' + breathActionHtml() + "</div>" +
             "</div>" +
             '<div class="card">' +
             '<div class="listen-row"><h2>Today’s Stoic line</h2>' + (quote ? listenButton("reset-quote", quote.text) : "") + "</div>" +
@@ -4268,7 +4414,7 @@
             return;
         }
 
-        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-guidance-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle], [data-focus-min]");
+        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-guidance-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle], [data-focus-min], [data-breath-mode]");
         if (!target) return;
 
         if (target.hasAttribute("data-dropdown-toggle")) {
@@ -4306,6 +4452,18 @@
             state.goalEditId = null;
             state.goalDraft = { text: "", targetDate: "" };
             state.error = "";
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-breath-mode")) {
+            var nextMode = target.getAttribute("data-breath-mode");
+            if (!BREATH_MODES[nextMode]) return;
+            if (state.resetTimer.mode === nextMode && !state.resetTimer.running && !state.resetTimer.complete && state.resetTimer.elapsedMs === 0) {
+                return;
+            }
+            resetBreathSession(true);
+            state.resetTimer.mode = nextMode;
             render();
             return;
         }
@@ -4504,26 +4662,13 @@
                 state.planEditId = null;
                 state.planDraft = { title: "", time: "", note: "" };
                 render();
-            } else if (action === "breath-start") {
-                if (state.resetTimer.complete) {
-                    state.resetTimer.elapsedMs = 0;
-                    state.resetTimer.complete = false;
-                }
-                if (!state.resetTimer.running) {
-                    state.resetTimer.running = true;
-                    state.resetTimer.startedAt = Date.now();
-                    startResetTicker();
-                    var startBtn = viewEl.querySelector('[data-action="breath-start"]');
-                    if (startBtn) startBtn.textContent = "Running";
-                }
-            } else if (action === "breath-pause") {
-                if (state.resetTimer.running) stopResetTimer(false);
-                var pausedBtn = viewEl.querySelector('[data-action="breath-start"]');
-                if (pausedBtn) pausedBtn.textContent = "Start";
-            } else if (action === "breath-reset") {
-                stopResetTimer(false);
-                state.resetTimer.elapsedMs = 0;
-                state.resetTimer.complete = false;
+            } else if (action === "breath-start" || action === "breath-again") {
+                resetBreathSession(true);
+                state.resetTimer.running = true;
+                state.resetTimer.startedAt = Date.now();
+                render();
+            } else if (action === "breath-stop") {
+                resetBreathSession(true);
                 render();
             } else if (action === "open-focus-timer") {
                 state.focusNote = "";
@@ -4764,6 +4909,7 @@
         stopAdminCapture(false);
         persistCurrentDraft();
         clearFocusTicker();
+        resetBreathSession(true);
     });
     window.addEventListener("pageshow", function () {
         resumeFocusTimerIfNeeded();
@@ -4787,7 +4933,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=23", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=24", { scope: "./" }).catch(function () {});
         });
     }
 
