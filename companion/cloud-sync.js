@@ -247,6 +247,170 @@
         });
     }
 
+    function memberHeaders(clientKeyValue) {
+        var headers = publicHeaders();
+        if (clientKeyValue) headers["x-altiora-client-key"] = clientKeyValue;
+        return headers;
+    }
+
+    function readJsonSafe(response) {
+        return response.json().catch(function () {
+            return null;
+        });
+    }
+
+    function normalizeMessageList(payload) {
+        if (Array.isArray(payload)) return payload;
+        if (payload && Array.isArray(payload.messages)) return payload.messages;
+        return [];
+    }
+
+    function fetchCommunityPosts() {
+        if (!canReachCloud()) return Promise.resolve([]);
+        var cfg = config();
+        return fetch(cfg.url + "/rest/v1/community_posts?select=id,author_name,is_coach,category,body,created_at&order=created_at.desc&limit=40", {
+            method: "GET",
+            headers: publicHeaders()
+        }).then(function (response) {
+            if (!response.ok) return [];
+            return response.json();
+        }).then(function (rows) {
+            return Array.isArray(rows) ? rows : [];
+        }).catch(function () {
+            return [];
+        });
+    }
+
+    function createCommunityPost(clientKeyValue, authorName, category, body) {
+        if (!canReachCloud() || !clientKeyValue) {
+            return Promise.resolve({ ok: false, error: "Could not share that note. Try again in a moment." });
+        }
+        var cfg = config();
+        var headers = memberHeaders(clientKeyValue);
+        headers["Content-Type"] = "application/json";
+        return fetch(cfg.url + "/functions/v1/community-post", {
+            method: "POST",
+            headers: headers,
+            body: JSON.stringify({
+                author_name: authorName,
+                category: category,
+                body: body
+            })
+        }).then(function (response) {
+            return readJsonSafe(response).then(function (result) {
+                if (!response.ok || !result || result.ok !== true) {
+                    return {
+                        ok: false,
+                        error: (result && result.error) || "Could not share that note. Try again in a moment."
+                    };
+                }
+                return { ok: true, post: result.post || null };
+            });
+        }).catch(function () {
+            return { ok: false, error: "Could not share that note. Try again in a moment." };
+        });
+    }
+
+    function deleteCommunityPost(clientKeyValue, postId) {
+        if (!canReachCloud() || !clientKeyValue || !postId) {
+            return Promise.resolve({ ok: false, error: "Could not remove that post. Try again in a moment." });
+        }
+        var cfg = config();
+        var headers = memberHeaders(clientKeyValue);
+        headers["Content-Type"] = "application/json";
+        return fetch(cfg.url + "/functions/v1/community-post?id=" + encodeURIComponent(postId), {
+            method: "DELETE",
+            headers: headers,
+            body: JSON.stringify({ id: postId })
+        }).then(function (response) {
+            return readJsonSafe(response).then(function (result) {
+                if (!response.ok || !result || result.ok !== true) {
+                    return {
+                        ok: false,
+                        error: (result && result.error) || "Could not remove that post. Try again in a moment."
+                    };
+                }
+                return { ok: true, id: result.id || postId };
+            });
+        }).catch(function () {
+            return { ok: false, error: "Could not remove that post. Try again in a moment." };
+        });
+    }
+
+    function fetchPrivateMessages(clientKeyValue, coachScope) {
+        if (!canReachCloud() || !clientKeyValue) return Promise.resolve([]);
+        var cfg = config();
+        var path = "/functions/v1/private-member-message" + (coachScope ? "?scope=coach" : "");
+        return fetch(cfg.url + path, {
+            method: "GET",
+            headers: memberHeaders(clientKeyValue)
+        }).then(function (response) {
+            if (!response.ok) return [];
+            return readJsonSafe(response);
+        }).then(function (payload) {
+            return normalizeMessageList(payload);
+        }).catch(function () {
+            return [];
+        });
+    }
+
+    function sendPrivateMessage(clientKeyValue, fields) {
+        if (!canReachCloud() || !clientKeyValue || !fields) {
+            return Promise.resolve({ ok: false, error: "Could not send that message. Try again in a moment." });
+        }
+        var cfg = config();
+        var body = new FormData();
+        body.append("recipient_key", String(fields.recipient_key || ""));
+        body.append("recipient_name", String(fields.recipient_name || ""));
+        body.append("title", String(fields.title || ""));
+        body.append("body", String(fields.body || ""));
+        body.append("media_type", String(fields.media_type || "text"));
+        if (fields.file) body.append("file", fields.file);
+        return fetch(cfg.url + "/functions/v1/private-member-message", {
+            method: "POST",
+            headers: memberHeaders(clientKeyValue),
+            body: body
+        }).then(function (response) {
+            return readJsonSafe(response).then(function (result) {
+                if (!response.ok || !result || result.ok !== true) {
+                    return {
+                        ok: false,
+                        error: (result && result.error) || "Could not send that message. Try again in a moment."
+                    };
+                }
+                return { ok: true, message: result.message || null };
+            });
+        }).catch(function () {
+            return { ok: false, error: "Could not send that message. Try again in a moment." };
+        });
+    }
+
+    function deletePrivateMessage(clientKeyValue, messageId) {
+        if (!canReachCloud() || !clientKeyValue || !messageId) {
+            return Promise.resolve({ ok: false, error: "Could not delete that message. Try again in a moment." });
+        }
+        var cfg = config();
+        var headers = memberHeaders(clientKeyValue);
+        headers["Content-Type"] = "application/json";
+        return fetch(cfg.url + "/functions/v1/private-member-message?id=" + encodeURIComponent(messageId), {
+            method: "DELETE",
+            headers: headers,
+            body: JSON.stringify({ id: messageId })
+        }).then(function (response) {
+            return readJsonSafe(response).then(function (result) {
+                if (!response.ok || !result || result.ok !== true) {
+                    return {
+                        ok: false,
+                        error: (result && result.error) || "Could not delete that message. Try again in a moment."
+                    };
+                }
+                return { ok: true, id: result.id || messageId };
+            });
+        }).catch(function () {
+            return { ok: false, error: "Could not delete that message. Try again in a moment." };
+        });
+    }
+
     if (typeof window !== "undefined") {
         window.addEventListener("online", function () {
             if (isConfigured()) setStatus("syncing");
@@ -273,6 +437,12 @@
         push: push,
         fetchLatestGuidanceClip: fetchLatestGuidanceClip,
         uploadGuidanceClip: uploadGuidanceClip,
-        deleteGuidanceClip: deleteGuidanceClip
+        deleteGuidanceClip: deleteGuidanceClip,
+        fetchCommunityPosts: fetchCommunityPosts,
+        createCommunityPost: createCommunityPost,
+        deleteCommunityPost: deleteCommunityPost,
+        fetchPrivateMessages: fetchPrivateMessages,
+        sendPrivateMessage: sendPrivateMessage,
+        deletePrivateMessage: deletePrivateMessage
     };
 })();

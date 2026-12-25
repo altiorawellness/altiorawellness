@@ -3,6 +3,8 @@
 
     var SESSION_KEY = "altiora.companion.session";
     var REMEMBER_KEY = "altiora_companion_remembered_v1";
+    var LAST_ACTIVE_DATE_KEY = "altiora.companion.lastActiveDate";
+    var CIRCLE_CATEGORIES = ["Encouragement", "Quote", "Advice", "Suggestion"];
     var DIRECTIONS = [
         "Calm & Steady",
         "Focused & Disciplined",
@@ -168,9 +170,28 @@
         guidanceUploadBusy: false,
         guidanceUploadFileName: "",
         adminRecordMode: "",
+        adminRecordTarget: "community",
         adminRecordPhase: "idle",
         adminRecordMs: 0,
-        adminRecordError: ""
+        adminRecordError: "",
+        adminPanel: "community",
+        privateMessages: [],
+        privateMessagesReady: false,
+        sentPrivateMessages: [],
+        sentPrivateReady: false,
+        privateRecipientKey: "",
+        privateTitle: "",
+        privateBody: "",
+        privateUploadFileName: "",
+        privateUploadStatus: "",
+        privateUploadBusy: false,
+        circlePosts: [],
+        circleReady: false,
+        circleFilter: "All",
+        circleCategory: "Encouragement",
+        circleBody: "",
+        circleStatus: "",
+        circleBusy: false
     };
     var dropdownPanelScroll = 0;
     var dropdownJustOpened = false;
@@ -264,6 +285,40 @@
             weekday: "long",
             month: "long",
             day: "numeric"
+        });
+    }
+
+    function ordinalDay(day) {
+        var value = Number(day) || 0;
+        var mod100 = value % 100;
+        if (mod100 >= 11 && mod100 <= 13) return value + "th";
+        if (value % 10 === 1) return value + "st";
+        if (value % 10 === 2) return value + "nd";
+        if (value % 10 === 3) return value + "rd";
+        return value + "th";
+    }
+
+    function formatHomeDate(date) {
+        var d = date || new Date();
+        var weekday = d.toLocaleDateString("en-CA", { weekday: "long" });
+        var month = d.toLocaleDateString("en-CA", { month: "long" });
+        return weekday + ", " + month + " " + ordinalDay(d.getDate());
+    }
+
+    function firstNameOf(name) {
+        var cleaned = String(name || "").trim().replace(/\s+/g, " ");
+        if (!cleaned) return "there";
+        return cleaned.split(" ")[0];
+    }
+
+    function formatPostWhen(value) {
+        var date = new Date(value);
+        if (isNaN(date.getTime())) return "";
+        return date.toLocaleString("en-CA", {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit"
         });
     }
 
@@ -804,6 +859,9 @@
         if (state.screen === "admin" && screen !== "admin") {
             stopAdminCapture(false);
         }
+        if (state.screen === "home" && screen !== "home") {
+            captureHomeDraft();
+        }
         persistCurrentDraft();
         stopSpeech();
         stopDictation();
@@ -843,14 +901,19 @@
                 sleepUnload: state.draft.sleepUnload || ""
             });
             persistSleepUnloadToDay(state.draft.sleepUnload || "");
+        } else if (state.screen === "home") {
+            captureHomeDraft();
+        } else if (state.screen === "admin") {
+            captureGuidanceUploadDraft();
+            capturePrivateDraft();
         }
     }
 
-    function goToTodayFromBrand() {
+    function goToHomeFromBrand() {
         if (!canOpenToday()) return;
         persistCurrentDraft();
         state.draft = {};
-        setScreen("today", { smoothScroll: true });
+        setScreen("home", { smoothScroll: true });
     }
 
     function requireAuth() {
@@ -880,13 +943,14 @@
     }
 
     function renderNav(session, profile) {
-        var show = Boolean(session && profile && profile.onboarded && ["today", "goals", "history", "values", "history-detail", "history-weekly", "reset", "admin"].indexOf(state.screen) !== -1);
+        var navScreens = ["home", "today", "goals", "history", "values", "history-detail", "history-weekly", "reset", "admin", "morning", "midday", "evening", "sleep"];
+        var show = Boolean(session && profile && profile.onboarded && navScreens.indexOf(state.screen) !== -1);
         navEl.classList.toggle("visible", show);
         Array.prototype.forEach.call(navEl.querySelectorAll(".nav-item"), function (btn) {
             var target = btn.getAttribute("data-nav");
             var active = state.screen === target ||
                 ((state.screen === "history-detail" || state.screen === "history-weekly") && target === "history") ||
-                (state.screen === "reset" && target === "today");
+                ((state.screen === "reset" || state.screen === "morning" || state.screen === "midday" || state.screen === "evening" || state.screen === "sleep") && target === "today");
             btn.classList.toggle("active", active);
         });
     }
@@ -983,6 +1047,7 @@
     var guidanceClipFetched = false;
     var guidanceClipFetching = false;
     var guidanceUploadFile = null;
+    var privateUploadFile = null;
     var guidanceMediaMemory = { currentTime: 0, paused: true, src: "" };
     var GUIDANCE_CLIP_MAX_BYTES = 50 * 1024 * 1024;
     var ADMIN_RECORD_MAX_MS = 60000;
@@ -1183,7 +1248,7 @@
             guidanceClipFetching = false;
             guidanceClipFetched = true;
             state.guidanceClip = clip || null;
-            if (state.screen === "today" || state.screen === "admin") render();
+            if (state.screen === "today" || state.screen === "admin" || state.screen === "home") render();
         }).catch(function () {
             guidanceClipFetching = false;
             guidanceClipFetched = true;
@@ -1196,6 +1261,20 @@
         var note = document.getElementById("guidance-clip-note");
         if (title) state.guidanceUploadTitle = title.value;
         if (note) state.guidanceUploadNote = note.value;
+    }
+
+    function captureHomeDraft() {
+        var body = document.getElementById("circle-body");
+        if (body) state.circleBody = body.value;
+    }
+
+    function capturePrivateDraft() {
+        var recipient = document.getElementById("private-recipient");
+        var title = document.getElementById("private-title");
+        var body = document.getElementById("private-body");
+        if (recipient) state.privateRecipientKey = recipient.value;
+        if (title) state.privateTitle = title.value;
+        if (body) state.privateBody = body.value;
     }
 
     function formatAdminTimer(ms) {
@@ -1273,8 +1352,13 @@
         if (discardPreview) {
             revokeAdminPreview();
             if (state.adminRecordPhase !== "idle") {
-                guidanceUploadFile = null;
-                state.guidanceUploadFileName = "";
+                if (state.adminRecordTarget === "private") {
+                    privateUploadFile = null;
+                    state.privateUploadFileName = "";
+                } else {
+                    guidanceUploadFile = null;
+                    state.guidanceUploadFileName = "";
+                }
             }
             state.adminRecordMode = "";
             state.adminRecordPhase = "idle";
@@ -1299,14 +1383,21 @@
         }
         revokeAdminPreview();
         adminPreviewUrl = URL.createObjectURL(blob);
-        var filename = "ben-guidance." + extensionForMime(mime);
+        var filename = (state.adminRecordTarget === "private" ? "ben-private." : "ben-guidance.") + extensionForMime(mime);
+        var recordedFile;
         try {
-            guidanceUploadFile = new File([blob], filename, { type: mime });
+            recordedFile = new File([blob], filename, { type: mime });
         } catch (err) {
-            guidanceUploadFile = blob;
-            guidanceUploadFile.name = filename;
+            recordedFile = blob;
+            recordedFile.name = filename;
         }
-        state.guidanceUploadFileName = filename;
+        if (state.adminRecordTarget === "private") {
+            privateUploadFile = recordedFile;
+            state.privateUploadFileName = filename;
+        } else {
+            guidanceUploadFile = recordedFile;
+            state.guidanceUploadFileName = filename;
+        }
         state.adminRecordPhase = "preview";
         state.adminRecordMs = Math.min(ADMIN_RECORD_MAX_MS, Date.now() - adminRecordStartedAt);
         state.adminRecordError = "";
@@ -1326,9 +1417,11 @@
         }
     }
 
-    function startAdminRecording(mode) {
-        if (!isBenCoach() || state.guidanceUploadBusy) return;
+    function startAdminRecording(mode, target) {
+        if (!isBenCoach() || state.guidanceUploadBusy || state.privateUploadBusy) return;
         captureGuidanceUploadDraft();
+        capturePrivateDraft();
+        state.adminRecordTarget = target === "private" ? "private" : "community";
         if (!recorderSupported()) {
             state.adminRecordError = "Recording is not available in this browser. You can still upload a clip.";
             render();
@@ -1451,17 +1544,11 @@
         return html + "</div>";
     }
 
-    function renderAdmin() {
-        if (!isBenCoach()) {
-            setScreen("today");
-            return;
-        }
-        ensureGuidanceClip();
-        viewEl.innerHTML =
-            '<button class="btn secondary admin-back" type="button" data-nav="today">Back to Today</button>' +
-            '<p class="kicker">Administrator</p>' +
-            "<h1>Publish today’s message.</h1>" +
-            '<p class="lead">Record or upload one 60-second clip for every Companion.</p>' +
+    function communityAdminHtml() {
+        var live = Boolean(liveGuidanceClip());
+        return '<p class="kicker">Community Message</p>' +
+            "<h1>Homepage message for everyone.</h1>" +
+            '<p class="lead">Record or upload one 60-second clip. It appears on the Homepage for all members.</p>' +
             adminLivePreviewHtml() +
             adminRecordCardHtml("audio") +
             adminRecordCardHtml("video") +
@@ -1479,11 +1566,103 @@
             escapeHtml(state.guidanceUploadNote || "") + '">' +
             '<button class="btn" type="button" data-action="publish-guidance-clip"' +
             (state.guidanceUploadBusy ? " disabled" : "") + ">" +
-            (state.guidanceUploadBusy ? "Uploading..." : "Publish to all Companions") + "</button>" +
-            (state.adminRecordError ? '<p class="error">' + escapeHtml(state.adminRecordError) + "</p>" : "") +
+            (state.guidanceUploadBusy ? "Uploading..." : (live ? "Replace Homepage clip" : "Publish to Homepage")) + "</button>" +
+            (live ? '<button class="btn secondary" type="button" data-action="remove-guidance-clip"' +
+                (state.guidanceUploadBusy ? " disabled" : "") + ">Remove</button>" : "") +
+            (state.adminRecordError && state.adminRecordTarget !== "private" ? '<p class="error">' + escapeHtml(state.adminRecordError) + "</p>" : "") +
             (state.guidanceUploadStatus ? '<p class="guidance-upload-status" role="status">' +
                 escapeHtml(state.guidanceUploadStatus) + "</p>" : "") +
             "</div>";
+    }
+
+    function privateRecipientOptionsHtml() {
+        var clients = window.ALTIORA_CLIENTS || [];
+        var html = '<option value="">Choose a member…</option>';
+        clients.forEach(function (client) {
+            var key = clientRecipientKey(client);
+            var label = firstNameOf(client.name) + " · " + client.code;
+            html += '<option value="' + escapeHtml(key) + '"' +
+                (state.privateRecipientKey === key ? " selected" : "") + ">" +
+                escapeHtml(label) + "</option>";
+        });
+        return html;
+    }
+
+    function sentPrivateListHtml() {
+        if (!state.sentPrivateReady) {
+            return '<p class="admin-empty">Loading sent messages…</p>';
+        }
+        if (!state.sentPrivateMessages.length) {
+            return '<p class="admin-empty">No private messages sent yet.</p>';
+        }
+        return state.sentPrivateMessages.map(function (message) {
+            var preview = String(message.title || message.body || "").trim();
+            if (preview.length > 90) preview = preview.slice(0, 87) + "…";
+            var mediaType = String(message.media_type || "text").toLowerCase();
+            return '<div class="sent-item">' +
+                "<strong>" + escapeHtml(message.recipient_name || "Member") + "</strong>" +
+                '<p class="private-date">' + escapeHtml(formatPostWhen(message.created_at)) + "</p>" +
+                (preview ? "<p>" + escapeHtml(preview) + "</p>" : "") +
+                '<span class="media-badge">' + escapeHtml(mediaType) + "</span>" +
+                '<button class="tiny-btn danger" type="button" data-private-delete="' +
+                escapeHtml(message.id) + '">Delete</button>' +
+                "</div>";
+        }).join("");
+    }
+
+    function privateAdminHtml() {
+        return '<p class="kicker">Private 1-on-1 Message</p>' +
+            "<h1>To one member.</h1>" +
+            '<p class="lead">Send a private note, audio clip, or video clip that only that member will see.</p>' +
+            '<div class="card admin-card">' +
+            '<label for="private-recipient">Recipient</label>' +
+            '<select id="private-recipient">' + privateRecipientOptionsHtml() + "</select>" +
+            '<label for="private-title">Optional title</label>' +
+            '<input id="private-title" type="text" maxlength="120" placeholder="Optional title" value="' +
+            escapeHtml(state.privateTitle || "") + '">' +
+            '<label for="private-body">Message</label>' +
+            '<textarea id="private-body" maxlength="1000" placeholder="Write a private note…">' +
+            escapeHtml(state.privateBody || "") + "</textarea>" +
+            "</div>" +
+            adminRecordCardHtml("audio") +
+            adminRecordCardHtml("video") +
+            '<div class="card admin-card">' +
+            "<h2>Upload Audio or Video</h2>" +
+            '<label class="guidance-file-pick">Choose audio or video' +
+            '<input id="private-clip-file" type="file" accept="audio/*,video/*">' +
+            "</label>" +
+            (state.privateUploadFileName ? '<p class="hint">' + escapeHtml(state.privateUploadFileName) + "</p>" : "") +
+            '<button class="btn" type="button" data-action="send-private-message"' +
+            (state.privateUploadBusy ? " disabled" : "") + ">" +
+            (state.privateUploadBusy ? "Sending..." : "Send Private Message") + "</button>" +
+            (state.adminRecordError && state.adminRecordTarget === "private" ? '<p class="error">' + escapeHtml(state.adminRecordError) + "</p>" : "") +
+            (state.privateUploadStatus ? '<p class="guidance-upload-status" role="status">' +
+                escapeHtml(state.privateUploadStatus) + "</p>" : "") +
+            "</div>" +
+            '<div class="card admin-card">' +
+            "<h2>Sent Private Messages</h2>" +
+            sentPrivateListHtml() +
+            "</div>";
+    }
+
+    function renderAdmin() {
+        if (!isBenCoach()) {
+            setScreen("home");
+            return;
+        }
+        ensureGuidanceClip();
+        ensureSentPrivateMessages();
+        ensureRecipientKeys();
+        viewEl.innerHTML =
+            '<button class="btn secondary admin-back" type="button" data-nav="home">← Back to Home</button>' +
+            '<p class="kicker">Administrator</p>' +
+            '<div class="admin-toggle" role="tablist" aria-label="Administrator modes">' +
+            '<button type="button" class="' + (state.adminPanel === "community" ? "selected" : "") +
+            '" data-admin-panel="community">Community Message</button>' +
+            '<button type="button" class="' + (state.adminPanel === "private" ? "selected" : "") +
+            '" data-admin-panel="private">Private 1-on-1 Message</button>' +
+            "</div>" +
+            (state.adminPanel === "private" ? privateAdminHtml() : communityAdminHtml());
         if (state.adminRecordPhase === "recording") bindAdminLivePreview();
     }
 
@@ -4146,10 +4325,449 @@
             '<p class="manage-sub"><a href="https://billing.stripe.com/p/login/28E28rcb18C26vTcNd3Nm00" target="_blank" rel="noopener noreferrer">Manage Subscription</a></p>';
     }
 
+    var homePrivateFetching = false;
+    var homeCircleFetching = false;
+    var sentPrivateFetching = false;
+    var recipientKeyCache = {};
+    var recipientKeysReady = false;
+    var recipientKeysFetching = false;
+
+    function currentClientKey() {
+        var session = getSession();
+        if (!session || !window.AltioraCloud || typeof window.AltioraCloud.clientKey !== "function") {
+            return Promise.resolve("");
+        }
+        return window.AltioraCloud.clientKey(session.email, session.code);
+    }
+
+    function clientRecipientKey(client) {
+        if (!client) return "";
+        return recipientKeyCache[normalize(client.email) + "|" + normalizeCode(client.code)] || "";
+    }
+
+    function ensureRecipientKeys() {
+        if (recipientKeysReady || recipientKeysFetching) return;
+        if (!window.AltioraCloud || typeof window.AltioraCloud.clientKey !== "function") {
+            recipientKeysReady = true;
+            return;
+        }
+        var clients = window.ALTIORA_CLIENTS || [];
+        recipientKeysFetching = true;
+        Promise.all(clients.map(function (client) {
+            return window.AltioraCloud.clientKey(client.email, client.code).then(function (key) {
+                recipientKeyCache[normalize(client.email) + "|" + normalizeCode(client.code)] = key;
+            });
+        })).then(function () {
+            recipientKeysFetching = false;
+            recipientKeysReady = true;
+            if (state.screen === "admin" && state.adminPanel === "private") render();
+        }).catch(function () {
+            recipientKeysFetching = false;
+            recipientKeysReady = true;
+        });
+    }
+
+    function refreshHomeFeeds(force) {
+        if (force) {
+            guidanceClipFetched = false;
+            guidanceClipFetching = false;
+            state.privateMessagesReady = false;
+            state.circleReady = false;
+            homePrivateFetching = false;
+            homeCircleFetching = false;
+        }
+        ensureGuidanceClip();
+        ensurePrivateMessages(force);
+        ensureCommunityPosts(force);
+    }
+
+    function ensurePrivateMessages(force) {
+        if (!force && (state.privateMessagesReady || homePrivateFetching)) return;
+        if (!window.AltioraCloud || typeof window.AltioraCloud.fetchPrivateMessages !== "function") {
+            state.privateMessagesReady = true;
+            state.privateMessages = [];
+            return;
+        }
+        homePrivateFetching = true;
+        currentClientKey().then(function (key) {
+            if (!key) return [];
+            return window.AltioraCloud.fetchPrivateMessages(key, false);
+        }).then(function (messages) {
+            homePrivateFetching = false;
+            state.privateMessagesReady = true;
+            state.privateMessages = Array.isArray(messages) ? messages : [];
+            if (state.screen === "home") render();
+        }).catch(function () {
+            homePrivateFetching = false;
+            state.privateMessagesReady = true;
+            state.privateMessages = [];
+        });
+    }
+
+    function ensureCommunityPosts(force) {
+        if (!force && (state.circleReady || homeCircleFetching)) return;
+        if (!window.AltioraCloud || typeof window.AltioraCloud.fetchCommunityPosts !== "function") {
+            state.circleReady = true;
+            state.circlePosts = [];
+            return;
+        }
+        homeCircleFetching = true;
+        window.AltioraCloud.fetchCommunityPosts().then(function (posts) {
+            homeCircleFetching = false;
+            state.circleReady = true;
+            state.circlePosts = Array.isArray(posts) ? posts : [];
+            if (state.screen === "home") render();
+        }).catch(function () {
+            homeCircleFetching = false;
+            state.circleReady = true;
+            state.circlePosts = [];
+        });
+    }
+
+    function ensureSentPrivateMessages(force) {
+        if (!isBenCoach()) return;
+        if (!force && (state.sentPrivateReady || sentPrivateFetching)) return;
+        sentPrivateFetching = true;
+        currentClientKey().then(function (key) {
+            if (!key) return [];
+            return window.AltioraCloud.fetchPrivateMessages(key, true);
+        }).then(function (messages) {
+            sentPrivateFetching = false;
+            state.sentPrivateReady = true;
+            state.sentPrivateMessages = Array.isArray(messages) ? messages : [];
+            if (state.screen === "admin" && state.adminPanel === "private") render();
+        }).catch(function () {
+            sentPrivateFetching = false;
+            state.sentPrivateReady = true;
+            state.sentPrivateMessages = [];
+        });
+    }
+
+    function privateMediaHtml(message) {
+        var mediaType = String(message.media_type || "").toLowerCase();
+        var url = String(message.public_url || "").trim();
+        if (!url || (mediaType !== "audio" && mediaType !== "video")) return "";
+        if (mediaType === "video") {
+            return '<video class="guidance-video" controls playsinline preload="metadata" src="' +
+                escapeHtml(url) + '"></video>';
+        }
+        return '<audio class="guidance-audio" controls preload="metadata" src="' +
+            escapeHtml(url) + '"></audio>';
+    }
+
+    function privateNoteCardHtml() {
+        var messages = state.privateMessages || [];
+        if (!messages.length) return "";
+        var items = messages.slice(0, 3).map(function (message) {
+            var title = String(message.title || "").trim();
+            var body = String(message.body || "").trim();
+            return '<div class="private-item">' +
+                (title ? "<h2>" + escapeHtml(title) + "</h2>" : "") +
+                '<p class="private-date">' + escapeHtml(formatPostWhen(message.created_at)) + "</p>" +
+                (body ? '<p class="guidance-body">' + escapeHtml(body) + "</p>" : "") +
+                privateMediaHtml(message) +
+                "</div>";
+        }).join("");
+        return '<div class="card private-card">' +
+            '<div class="private-head">' +
+            '<p class="private-kicker">Private from Ben</p>' +
+            '<span class="private-pill">Just for you</span>' +
+            "</div>" +
+            items +
+            "</div>";
+    }
+
+    function homepageGuidanceHtml() {
+        var html = guidanceCardHtml();
+        html = html.replace("From Ben · Today's 60-Second Guidance", "Today’s Message from Ben");
+        html = html.replace("From Ben · Video", "Today’s Message from Ben · Video");
+        html = html.replace("From Ben · Audio", "Today’s Message from Ben · Audio");
+        if (isBenCoach()) {
+            html += '<button class="btn ghost home-admin-link" type="button" data-action="open-admin">Administrator</button>';
+        }
+        return html;
+    }
+
+    function circleComposerHtml() {
+        var cats = CIRCLE_CATEGORIES.map(function (category) {
+            return '<button class="circle-cat' + (state.circleCategory === category ? " selected" : "") +
+                '" type="button" data-circle-cat="' + escapeHtml(category) + '">' +
+                escapeHtml(category) + "</button>";
+        }).join("");
+        return '<form class="circle-composer" id="circle-form">' +
+            '<div class="circle-cats" role="group" aria-label="Post category">' + cats + "</div>" +
+            '<label for="circle-body">Share a short note</label>' +
+            '<textarea id="circle-body" maxlength="600" placeholder="Encourage someone, share a quote, or offer a suggestion.">' +
+            escapeHtml(state.circleBody || "") + "</textarea>" +
+            '<p class="circle-privacy">Posted with your first name only.</p>' +
+            '<button class="btn" type="submit"' + (state.circleBusy ? " disabled" : "") + ">" +
+            (state.circleBusy ? "Sharing..." : "Share to Circle") + "</button>" +
+            (state.circleStatus ? '<p class="' + (state.circleStatusError ? "error" : "guidance-upload-status") +
+                '" role="status">' + escapeHtml(state.circleStatus) + "</p>" : "") +
+            "</form>";
+    }
+
+    function circleFiltersHtml() {
+        var filters = ["All"].concat(CIRCLE_CATEGORIES);
+        return '<div class="circle-filters" role="group" aria-label="Filter posts">' +
+            filters.map(function (filter) {
+                return '<button class="circle-filter' + (state.circleFilter === filter ? " selected" : "") +
+                    '" type="button" data-circle-filter="' + escapeHtml(filter) + '">' +
+                    escapeHtml(filter) + "</button>";
+            }).join("") +
+            "</div>";
+    }
+
+    function circleFeedHtml() {
+        if (!state.circleReady) {
+            return '<p class="circle-empty">Loading the Circle…</p>';
+        }
+        var posts = (state.circlePosts || []).filter(function (post) {
+            return state.circleFilter === "All" || post.category === state.circleFilter;
+        });
+        if (!posts.length) {
+            return '<p class="circle-empty">No notes in this part of the Circle yet.</p>';
+        }
+        return '<div class="circle-feed">' + posts.map(function (post) {
+            return '<article class="circle-post">' +
+                '<div class="circle-post-top">' +
+                "<div><span class=\"circle-author\">" + escapeHtml(firstNameOf(post.author_name)) + "</span>" +
+                (post.is_coach ? '<span class="coach-badge">Coach</span>' : "") +
+                "</div>" +
+                (isBenCoach()
+                    ? '<button class="tiny-btn danger" type="button" data-circle-remove="' +
+                        escapeHtml(post.id) + '">Remove</button>'
+                    : "") +
+                "</div>" +
+                '<p class="circle-meta"><span class="circle-pill">' + escapeHtml(post.category || "") +
+                "</span> · " + escapeHtml(formatPostWhen(post.created_at)) + "</p>" +
+                '<p class="circle-post-body">' + escapeHtml(post.body || "") + "</p>" +
+                "</article>";
+        }).join("") + "</div>";
+    }
+
+    function renderHome(profile) {
+        refreshHomeFeeds(false);
+        rememberActiveDate();
+        var firstName = firstNameOf(profile && profile.name);
+        viewEl.innerHTML =
+            '<div class="card home-hero">' +
+            '<p class="kicker">Altiora Companion</p>' +
+            "<h1>" + greetingForHour() + ", " + escapeHtml(firstName) + "</h1>" +
+            '<p class="home-date">' + escapeHtml(formatHomeDate(new Date())) + "</p>" +
+            '<p class="lead">Your daily space for clarity, steady habits, and community.</p>' +
+            '<button class="btn" type="button" data-nav="today">Begin the Day →</button>' +
+            "</div>" +
+            privateNoteCardHtml() +
+            homepageGuidanceHtml() +
+            '<div class="card circle-card">' +
+            "<h2>Companion Circle</h2>" +
+            '<p class="lead">Encourage one another — quotes, reflections, advice, and suggestions.</p>' +
+            circleComposerHtml() +
+            circleFiltersHtml() +
+            circleFeedHtml() +
+            "</div>";
+    }
+
+    function shareCirclePost() {
+        captureHomeDraft();
+        var body = String(state.circleBody || "").trim();
+        if (!body) {
+            state.circleStatus = "Write a short note before sharing.";
+            state.circleStatusError = true;
+            render();
+            return;
+        }
+        var session = getSession();
+        var profile = getProfile();
+        if (!session || !window.AltioraCloud || typeof window.AltioraCloud.createCommunityPost !== "function") {
+            state.circleStatus = "Could not share that note. Try again in a moment.";
+            state.circleStatusError = true;
+            render();
+            return;
+        }
+        state.circleBusy = true;
+        state.circleStatus = "";
+        state.circleStatusError = false;
+        render();
+        currentClientKey().then(function (key) {
+            return window.AltioraCloud.createCommunityPost(
+                key,
+                firstNameOf((profile && profile.name) || session.name),
+                state.circleCategory || "Encouragement",
+                body
+            );
+        }).then(function (result) {
+            state.circleBusy = false;
+            if (!result || !result.ok) {
+                state.circleStatus = (result && result.error) || "Could not share that note. Try again in a moment.";
+                state.circleStatusError = true;
+                render();
+                return;
+            }
+            state.circleBody = "";
+            state.circleStatus = "Shared with the Circle.";
+            state.circleStatusError = false;
+            state.circleReady = false;
+            ensureCommunityPosts(true);
+            render();
+        }).catch(function () {
+            state.circleBusy = false;
+            state.circleStatus = "Could not share that note. Try again in a moment.";
+            state.circleStatusError = true;
+            render();
+        });
+    }
+
+    function removeCirclePost(postId) {
+        if (!isBenCoach() || !postId) return;
+        if (!window.confirm("Remove this post from the Companion Circle?")) return;
+        currentClientKey().then(function (key) {
+            return window.AltioraCloud.deleteCommunityPost(key, postId);
+        }).then(function (result) {
+            if (!result || !result.ok) {
+                state.circleStatus = (result && result.error) || "Could not remove that post. Try again in a moment.";
+                state.circleStatusError = true;
+                render();
+                return;
+            }
+            state.circlePosts = (state.circlePosts || []).filter(function (post) {
+                return post.id !== postId;
+            });
+            render();
+        }).catch(function () {
+            state.circleStatus = "Could not remove that post. Try again in a moment.";
+            state.circleStatusError = true;
+            render();
+        });
+    }
+
+    function selectedPrivateRecipient() {
+        var clients = window.ALTIORA_CLIENTS || [];
+        for (var i = 0; i < clients.length; i += 1) {
+            if (clientRecipientKey(clients[i]) === state.privateRecipientKey) return clients[i];
+        }
+        return null;
+    }
+
+    function sendPrivateMemberMessage() {
+        if (!isBenCoach() || state.privateUploadBusy) return;
+        capturePrivateDraft();
+        var recipient = selectedPrivateRecipient();
+        if (!recipient || !state.privateRecipientKey) {
+            state.privateUploadStatus = "Choose a member before sending.";
+            render();
+            return;
+        }
+        var body = String(state.privateBody || "").trim();
+        if (!body && !privateUploadFile) {
+            state.privateUploadStatus = "Add a message, audio clip, or video clip before sending.";
+            render();
+            return;
+        }
+        if (privateUploadFile && privateUploadFile.size > GUIDANCE_CLIP_MAX_BYTES) {
+            state.privateUploadStatus = "That clip is over 50 MB. Choose a smaller file.";
+            render();
+            return;
+        }
+        var mediaType = "text";
+        if (privateUploadFile) {
+            var mime = String(privateUploadFile.type || "").toLowerCase();
+            mediaType = mime.indexOf("video/") === 0 ? "video" : "audio";
+        }
+        state.privateUploadBusy = true;
+        state.privateUploadStatus = "Sending...";
+        render();
+        currentClientKey().then(function (key) {
+            return window.AltioraCloud.sendPrivateMessage(key, {
+                recipient_key: state.privateRecipientKey,
+                recipient_name: firstNameOf(recipient.name),
+                title: state.privateTitle,
+                body: body,
+                media_type: mediaType,
+                file: privateUploadFile
+            });
+        }).then(function (result) {
+            state.privateUploadBusy = false;
+            if (!result || !result.ok) {
+                state.privateUploadStatus = (result && result.error) || "Could not send that message. Try again in a moment.";
+                render();
+                return;
+            }
+            privateUploadFile = null;
+            state.privateUploadFileName = "";
+            state.privateTitle = "";
+            state.privateBody = "";
+            state.privateUploadStatus = "Private message sent.";
+            state.adminRecordPhase = "idle";
+            state.adminRecordMode = "";
+            state.sentPrivateReady = false;
+            ensureSentPrivateMessages(true);
+            render();
+        }).catch(function () {
+            state.privateUploadBusy = false;
+            state.privateUploadStatus = "Could not send that message. Try again in a moment.";
+            render();
+        });
+    }
+
+    function deleteSentPrivateMessage(messageId) {
+        if (!isBenCoach() || !messageId) return;
+        if (!window.confirm("Delete this private message?")) return;
+        currentClientKey().then(function (key) {
+            return window.AltioraCloud.deletePrivateMessage(key, messageId);
+        }).then(function (result) {
+            if (!result || !result.ok) {
+                state.privateUploadStatus = (result && result.error) || "Could not delete that message. Try again in a moment.";
+                render();
+                return;
+            }
+            state.sentPrivateMessages = (state.sentPrivateMessages || []).filter(function (message) {
+                return message.id !== messageId;
+            });
+            render();
+        }).catch(function () {
+            state.privateUploadStatus = "Could not delete that message. Try again in a moment.";
+            render();
+        });
+    }
+
+    function readLastActiveDate() {
+        try {
+            return String(localStorage.getItem(LAST_ACTIVE_DATE_KEY) || "");
+        } catch (err) {
+            return "";
+        }
+    }
+
+    function rememberActiveDate() {
+        try {
+            localStorage.setItem(LAST_ACTIVE_DATE_KEY, todayKey());
+        } catch (err) {}
+    }
+
+    function handleDayRollover() {
+        var today = todayKey();
+        var last = readLastActiveDate();
+        rememberActiveDate();
+        if (!last || last === today) return false;
+        if (!canOpenToday()) return false;
+        persistCurrentDraft();
+        refreshHomeFeeds(true);
+        if (state.screen !== "home") {
+            setScreen("home");
+        } else {
+            render();
+        }
+        return true;
+    }
+
     function render() {
         captureDropdownScroll();
         if (state.dictateId) captureVisibleDraft();
         captureGuidanceUploadDraft();
+        capturePrivateDraft();
+        captureHomeDraft();
         captureLiveGuidanceMedia();
         stopDictation();
         var session = requireAuth();
@@ -4170,6 +4788,7 @@
         }
 
         if (state.screen === "onboarding") renderOnboarding(profile);
+        else if (state.screen === "home") renderHome(profile);
         else if (state.screen === "today") renderToday(profile);
         else if (state.screen === "morning") renderMorning(profile);
         else if (state.screen === "midday") renderMidday();
@@ -4182,11 +4801,11 @@
         else if (state.screen === "history-weekly") renderWeeklySummary();
         else if (state.screen === "values") renderValues(profile);
         else if (state.screen === "admin") renderAdmin();
-        else renderToday(profile);
+        else renderHome(profile);
         if (state.screen === "today" && state.focusTimer.phase === "running") {
             startFocusTicker();
         }
-        if (state.screen === "today") bindLiveGuidanceMedia();
+        if (state.screen === "today" || state.screen === "home") bindLiveGuidanceMedia();
         paintDropdownUi();
     }
 
@@ -4217,7 +4836,7 @@
         profile.onboarded = true;
         saveProfile(profile);
         state.selectedValues = [];
-        setScreen("today");
+        setScreen("home");
     }
 
     function saveTodayMoves() {
@@ -4280,6 +4899,12 @@
 
     document.addEventListener("submit", function (event) {
         var form = event.target;
+        if (form.id === "circle-form") {
+            event.preventDefault();
+            shareCirclePost();
+            return;
+        }
+
         if (form.id === "gate-form") {
             event.preventDefault();
             var name = form.name.value.trim();
@@ -4312,7 +4937,7 @@
             profile.name = name || client.name;
             profile.email = client.email;
             saveProfile(profile);
-            state.screen = profile.onboarded ? "today" : "onboarding";
+            state.screen = profile.onboarded ? "home" : "onboarding";
             state.selectedValues = profile.values.slice();
             render();
             runCloudSync();
@@ -4520,7 +5145,7 @@
         var brand = event.target.closest(".brand");
         if (brand) {
             event.preventDefault();
-            goToTodayFromBrand();
+            goToHomeFromBrand();
             return;
         }
 
@@ -4534,7 +5159,7 @@
             return;
         }
 
-        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-guidance-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle], [data-focus-min], [data-breath-mode]");
+        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-guidance-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle], [data-focus-min], [data-breath-mode], [data-circle-cat], [data-circle-filter], [data-circle-remove], [data-admin-panel], [data-private-delete]");
         if (!target) return;
 
         if (target.hasAttribute("data-dropdown-toggle")) {
@@ -4744,15 +5369,17 @@
             } else if (action === "open-admin") {
                 openAdminScreen();
             } else if (action === "record-admin-audio" || action === "rerecord-admin-audio") {
-                startAdminRecording("audio");
+                startAdminRecording("audio", state.adminPanel === "private" ? "private" : "community");
             } else if (action === "record-admin-video" || action === "rerecord-admin-video") {
-                startAdminRecording("video");
+                startAdminRecording("video", state.adminPanel === "private" ? "private" : "community");
             } else if (action === "stop-admin-record") {
                 stopAdminRecording();
             } else if (action === "publish-guidance-clip") {
                 publishGuidanceClip();
             } else if (action === "remove-guidance-clip") {
                 removeGuidanceClip();
+            } else if (action === "send-private-message") {
+                sendPrivateMemberMessage();
             } else if (action === "open-reset") {
                 state.resetGrounding = "";
                 setScreen("reset");
@@ -4916,12 +5543,49 @@
             persistCurrentDraft();
             var nav = target.getAttribute("data-nav");
             if (nav === "values") state.selectedValues = [];
-            if (nav === "today") state.draft = {};
+            if (nav === "today" || nav === "home") state.draft = {};
             if (nav === "goals") {
                 state.goalLevel = state.goalLevel || "monthly";
                 ensureCalendarState();
             }
             setScreen(nav);
+            return;
+        }
+
+        if (target.hasAttribute("data-circle-cat")) {
+            captureHomeDraft();
+            state.circleCategory = target.getAttribute("data-circle-cat");
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-circle-filter")) {
+            captureHomeDraft();
+            state.circleFilter = target.getAttribute("data-circle-filter");
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-circle-remove")) {
+            removeCirclePost(target.getAttribute("data-circle-remove"));
+            return;
+        }
+
+        if (target.hasAttribute("data-admin-panel")) {
+            captureGuidanceUploadDraft();
+            capturePrivateDraft();
+            stopAdminCapture(false);
+            state.adminPanel = target.getAttribute("data-admin-panel") === "private" ? "private" : "community";
+            if (state.adminPanel === "private") {
+                ensureRecipientKeys();
+                ensureSentPrivateMessages();
+            }
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-private-delete")) {
+            deleteSentPrivateMessage(target.getAttribute("data-private-delete"));
             return;
         }
 
@@ -4982,6 +5646,14 @@
             captureGuidanceUploadDraft();
             return;
         }
+        if (event.target.id === "circle-body") {
+            captureHomeDraft();
+            return;
+        }
+        if (event.target.id === "private-title" || event.target.id === "private-body") {
+            capturePrivateDraft();
+            return;
+        }
         if (!event.target.matches("textarea, input[type='text'], input[type='date'], input[type='time']")) return;
         if (state.dictateId && event.target.id === state.dictateId && !dictateSession.applying) {
             stopDictation();
@@ -5021,6 +5693,23 @@
             render();
             return;
         }
+        if (input.id === "private-clip-file") {
+            capturePrivateDraft();
+            privateUploadFile = input.files && input.files[0] ? input.files[0] : null;
+            state.privateUploadFileName = privateUploadFile ? privateUploadFile.name : "";
+            state.privateUploadStatus = "";
+            state.adminRecordMode = "";
+            state.adminRecordPhase = "idle";
+            state.adminRecordMs = 0;
+            state.adminRecordTarget = "private";
+            revokeAdminPreview();
+            render();
+            return;
+        }
+        if (input.id === "private-recipient") {
+            capturePrivateDraft();
+            return;
+        }
         if (!input.matches("[data-move]")) return;
         if (state.screen === "sleep") captureSleepDraft();
         var key = todayKey();
@@ -5046,7 +5735,13 @@
         resumeFocusTimerIfNeeded();
     });
     document.addEventListener("visibilitychange", function () {
-        if (document.visibilityState === "visible") resumeFocusTimerIfNeeded();
+        if (document.visibilityState === "visible") {
+            handleDayRollover();
+            resumeFocusTimerIfNeeded();
+        }
+    });
+    window.addEventListener("focus", function () {
+        handleDayRollover();
     });
     window.addEventListener("beforeunload", persistCurrentDraft);
 
@@ -5064,15 +5759,16 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=25", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=26", { scope: "./" }).catch(function () {});
         });
     }
 
     var session = getSession();
     if (session && findClient(session.email, session.code)) {
         var profile = getProfile();
-        state.screen = profile && profile.onboarded ? "today" : "onboarding";
+        state.screen = profile && profile.onboarded ? "home" : "onboarding";
     }
+    handleDayRollover();
     render();
     if (session && findClient(session.email, session.code)) {
         runCloudSync();
