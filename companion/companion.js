@@ -143,7 +143,11 @@
         guidanceUploadNote: "",
         guidanceUploadStatus: "",
         guidanceUploadBusy: false,
-        guidanceUploadFileName: ""
+        guidanceUploadFileName: "",
+        adminRecordMode: "",
+        adminRecordPhase: "idle",
+        adminRecordMs: 0,
+        adminRecordError: ""
     };
     var dropdownPanelScroll = 0;
     var dropdownJustOpened = false;
@@ -759,6 +763,9 @@
         if (state.screen === "today" && screen !== "today") {
             clearFocusTicker();
         }
+        if (state.screen === "admin" && screen !== "admin") {
+            stopAdminCapture(false);
+        }
         persistCurrentDraft();
         stopSpeech();
         stopDictation();
@@ -827,11 +834,13 @@
             topActionsEl.innerHTML = "";
             return;
         }
-        topActionsEl.innerHTML = '<button class="text-btn" type="button" data-action="sign-out">Sign out</button>';
+        topActionsEl.innerHTML =
+            (isBenCoach() ? '<button class="admin-entry" type="button" data-action="open-admin">Administrator</button>' : "") +
+            '<button class="text-btn" type="button" data-action="sign-out">Sign out</button>';
     }
 
     function renderNav(session, profile) {
-        var show = Boolean(session && profile && profile.onboarded && ["today", "goals", "history", "values", "history-detail", "history-weekly", "reset"].indexOf(state.screen) !== -1);
+        var show = Boolean(session && profile && profile.onboarded && ["today", "goals", "history", "values", "history-detail", "history-weekly", "reset", "admin"].indexOf(state.screen) !== -1);
         navEl.classList.toggle("visible", show);
         Array.prototype.forEach.call(navEl.querySelectorAll(".nav-item"), function (btn) {
             var target = btn.getAttribute("data-nav");
@@ -936,6 +945,14 @@
     var guidanceUploadFile = null;
     var guidanceMediaMemory = { currentTime: 0, paused: true, src: "" };
     var GUIDANCE_CLIP_MAX_BYTES = 50 * 1024 * 1024;
+    var ADMIN_RECORD_MAX_MS = 60000;
+    var adminStream = null;
+    var adminRecorder = null;
+    var adminChunks = [];
+    var adminTimer = null;
+    var adminPreviewUrl = "";
+    var adminRecordStartedAt = 0;
+    var adminMimeType = "";
 
     function stopGuidanceAudio() {
         if (!guidanceAudio) return;
@@ -1028,34 +1045,6 @@
             (speaking ? "true" : "false") + '">' + (speaking ? "Stop" : "Listen") + "</button>";
     }
 
-    function guidanceCoachHtml() {
-        if (!isBenCoach()) return "";
-        var html = '<div class="guidance-coach">' +
-            '<button class="guidance-upload-toggle" type="button" data-action="toggle-guidance-upload">Upload clip</button>';
-        if (liveGuidanceClip()) {
-            html += '<button class="guidance-remove-btn" type="button" data-action="remove-guidance-clip"' +
-                (state.guidanceUploadBusy ? " disabled" : "") + ">Remove clip</button>";
-        }
-        if (state.guidanceUploadOpen) {
-            html += '<div class="guidance-upload-panel">' +
-                '<label class="guidance-file-pick">Choose audio or video' +
-                '<input id="guidance-clip-file" type="file" accept="audio/*,video/*">' +
-                "</label>" +
-                (state.guidanceUploadFileName ? '<p class="hint">' + escapeHtml(state.guidanceUploadFileName) + "</p>" : "") +
-                '<input id="guidance-clip-title" type="text" maxlength="80" placeholder="Optional title" value="' +
-                escapeHtml(state.guidanceUploadTitle || "") + '">' +
-                '<input id="guidance-clip-note" type="text" maxlength="140" placeholder="Optional note" value="' +
-                escapeHtml(state.guidanceUploadNote || "") + '">' +
-                '<button class="btn" type="button" data-action="publish-guidance-clip"' +
-                (state.guidanceUploadBusy ? " disabled" : "") + ">" +
-                (state.guidanceUploadBusy ? "Uploading..." : "Publish to all Companions") + "</button>" +
-                (state.guidanceUploadStatus ? '<p class="guidance-upload-status" role="status">' +
-                    escapeHtml(state.guidanceUploadStatus) + "</p>" : "") +
-                "</div>";
-        }
-        return html + "</div>";
-    }
-
     function liveGuidanceCardHtml(clip) {
         var mediaType = String(clip.media_type || "").toLowerCase();
         var title = String(clip.title || "").trim();
@@ -1075,7 +1064,6 @@
             (title ? "<h2>" + escapeHtml(title) + "</h2>" : "<h2>Today’s clip from Ben</h2>") +
             (note ? '<p class="guidance-body">' + escapeHtml(note) + "</p>" : "") +
             mediaTag +
-            guidanceCoachHtml() +
             "</div>";
     }
 
@@ -1093,7 +1081,6 @@
             "<h2>" + escapeHtml(entry.title || "") + "</h2>" +
             '<p class="guidance-body">' + escapeHtml(entry.body || "") + "</p>" +
             (entry.cue ? '<p class="guidance-cue">' + escapeHtml(entry.cue) + "</p>" : "") +
-            guidanceCoachHtml() +
             "</div>";
     }
 
@@ -1156,7 +1143,7 @@
             guidanceClipFetching = false;
             guidanceClipFetched = true;
             state.guidanceClip = clip || null;
-            if (state.screen === "today") render();
+            if (state.screen === "today" || state.screen === "admin") render();
         }).catch(function () {
             guidanceClipFetching = false;
             guidanceClipFetched = true;
@@ -1171,19 +1158,300 @@
         if (note) state.guidanceUploadNote = note.value;
     }
 
-    function toggleGuidanceUploadPanel() {
-        if (!isBenCoach()) return;
-        captureGuidanceUploadDraft();
-        state.guidanceUploadOpen = !state.guidanceUploadOpen;
-        if (!state.guidanceUploadOpen) state.guidanceUploadStatus = "";
+    function formatAdminTimer(ms) {
+        var total = Math.max(0, Math.min(60, Math.floor((ms || 0) / 1000)));
+        return "0:" + String(total).padStart(2, "0") + " / 1:00";
+    }
+
+    function recorderSupported() {
+        return typeof window.MediaRecorder === "function" &&
+            navigator.mediaDevices &&
+            typeof navigator.mediaDevices.getUserMedia === "function";
+    }
+
+    function pickRecorderMime(kind) {
+        if (!window.MediaRecorder || typeof window.MediaRecorder.isTypeSupported !== "function") return "";
+        var candidates = kind === "video"
+            ? ["video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+            : ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/ogg"];
+        for (var i = 0; i < candidates.length; i += 1) {
+            if (window.MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+        }
+        return "";
+    }
+
+    function extensionForMime(mime) {
+        var value = String(mime || "").toLowerCase();
+        if (value.indexOf("mp4") !== -1) return "mp4";
+        if (value.indexOf("ogg") !== -1) return "ogg";
+        if (value.indexOf("mpeg") !== -1 || value.indexOf("mp3") !== -1) return "mp3";
+        return "webm";
+    }
+
+    function clearAdminTimer() {
+        window.clearInterval(adminTimer);
+        adminTimer = null;
+    }
+
+    function releaseAdminTracks() {
+        if (!adminStream) return;
+        adminStream.getTracks().forEach(function (track) {
+            try { track.stop(); } catch (err) {}
+        });
+        adminStream = null;
+    }
+
+    function revokeAdminPreview() {
+        if (!adminPreviewUrl) return;
+        try { URL.revokeObjectURL(adminPreviewUrl); } catch (err) {}
+        adminPreviewUrl = "";
+    }
+
+    function paintAdminTimer() {
+        var el = document.getElementById("admin-record-timer");
+        if (!el) return;
+        var elapsed = state.adminRecordPhase === "recording"
+            ? Date.now() - adminRecordStartedAt
+            : state.adminRecordMs;
+        state.adminRecordMs = elapsed;
+        el.textContent = formatAdminTimer(elapsed);
+        if (state.adminRecordPhase === "recording" && elapsed >= ADMIN_RECORD_MAX_MS) {
+            stopAdminRecording();
+        }
+    }
+
+    function stopAdminCapture(discardPreview) {
+        clearAdminTimer();
+        if (adminRecorder && adminRecorder.state !== "inactive") {
+            adminRecorder.onstop = null;
+            try { adminRecorder.stop(); } catch (err) {}
+        }
+        adminRecorder = null;
+        releaseAdminTracks();
+        var live = document.getElementById("admin-live-preview");
+        if (live) live.srcObject = null;
+        if (discardPreview) {
+            revokeAdminPreview();
+            if (state.adminRecordPhase !== "idle") {
+                guidanceUploadFile = null;
+                state.guidanceUploadFileName = "";
+            }
+            state.adminRecordMode = "";
+            state.adminRecordPhase = "idle";
+            state.adminRecordMs = 0;
+        }
+    }
+
+    function finishAdminRecording() {
+        clearAdminTimer();
+        releaseAdminTracks();
+        var live = document.getElementById("admin-live-preview");
+        if (live) live.srcObject = null;
+        var mime = adminMimeType || (adminChunks[0] && adminChunks[0].type) || (state.adminRecordMode === "video" ? "video/webm" : "audio/webm");
+        var blob = new Blob(adminChunks, { type: mime });
+        adminChunks = [];
+        adminRecorder = null;
+        if (!blob.size) {
+            state.adminRecordPhase = "idle";
+            state.adminRecordError = "The recording was empty. Try again, or upload a clip instead.";
+            render();
+            return;
+        }
+        revokeAdminPreview();
+        adminPreviewUrl = URL.createObjectURL(blob);
+        var filename = "ben-guidance." + extensionForMime(mime);
+        try {
+            guidanceUploadFile = new File([blob], filename, { type: mime });
+        } catch (err) {
+            guidanceUploadFile = blob;
+            guidanceUploadFile.name = filename;
+        }
+        state.guidanceUploadFileName = filename;
+        state.adminRecordPhase = "preview";
+        state.adminRecordMs = Math.min(ADMIN_RECORD_MAX_MS, Date.now() - adminRecordStartedAt);
+        state.adminRecordError = "";
         render();
+    }
+
+    function stopAdminRecording() {
+        if (!adminRecorder || adminRecorder.state === "inactive") {
+            releaseAdminTracks();
+            clearAdminTimer();
+            return;
+        }
+        try {
+            adminRecorder.stop();
+        } catch (err) {
+            finishAdminRecording();
+        }
+    }
+
+    function startAdminRecording(mode) {
+        if (!isBenCoach() || state.guidanceUploadBusy) return;
+        captureGuidanceUploadDraft();
+        if (!recorderSupported()) {
+            state.adminRecordError = "Recording is not available in this browser. You can still upload a clip.";
+            render();
+            return;
+        }
+        stopAdminCapture(true);
+        state.adminRecordMode = mode;
+        state.adminRecordPhase = "recording";
+        state.adminRecordMs = 0;
+        state.adminRecordError = "";
+        state.guidanceUploadStatus = "";
+        render();
+        var constraints = mode === "video"
+            ? { video: { facingMode: "user" }, audio: true }
+            : { audio: true };
+        navigator.mediaDevices.getUserMedia(constraints).then(function (stream) {
+            if (state.screen !== "admin" || state.adminRecordPhase !== "recording" || state.adminRecordMode !== mode) {
+                stream.getTracks().forEach(function (track) { track.stop(); });
+                return;
+            }
+            adminStream = stream;
+            adminMimeType = pickRecorderMime(mode);
+            try {
+                adminRecorder = adminMimeType
+                    ? new window.MediaRecorder(stream, { mimeType: adminMimeType })
+                    : new window.MediaRecorder(stream);
+            } catch (err) {
+                releaseAdminTracks();
+                state.adminRecordPhase = "idle";
+                state.adminRecordError = "Recording could not start. You can still upload a clip.";
+                render();
+                return;
+            }
+            adminChunks = [];
+            adminRecorder.ondataavailable = function (event) {
+                if (event.data && event.data.size) adminChunks.push(event.data);
+            };
+            adminRecorder.onstop = finishAdminRecording;
+            adminRecorder.start();
+            adminRecordStartedAt = Date.now();
+            bindAdminLivePreview();
+            clearAdminTimer();
+            adminTimer = window.setInterval(paintAdminTimer, 200);
+            paintAdminTimer();
+        }).catch(function () {
+            releaseAdminTracks();
+            state.adminRecordPhase = "idle";
+            state.adminRecordError = mode === "video"
+                ? "Camera and microphone access is needed to record video. You can still upload a clip."
+                : "Microphone access is needed to record audio. You can still upload a clip.";
+            render();
+        });
+    }
+
+    function bindAdminLivePreview() {
+        var live = document.getElementById("admin-live-preview");
+        if (!live || !adminStream) return;
+        live.srcObject = adminStream;
+        live.muted = true;
+        var playAttempt = live.play();
+        if (playAttempt && typeof playAttempt.catch === "function") {
+            playAttempt.catch(function () {});
+        }
+    }
+
+    function openAdminScreen() {
+        if (!isBenCoach()) return;
+        ensureGuidanceClip();
+        setScreen("admin");
+    }
+
+    function adminLivePreviewHtml() {
+        var clip = liveGuidanceClip();
+        if (!clip) {
+            return '<div class="card admin-card">' +
+                "<h2>Currently Live on All Companions</h2>" +
+                '<p class="lead">No clip is live. Members see today’s written guidance.</p>' +
+                "</div>";
+        }
+        var mediaType = String(clip.media_type || "").toLowerCase();
+        var mediaTag = mediaType === "video"
+            ? '<video class="guidance-video" controls playsinline preload="metadata" src="' + escapeHtml(clip.public_url) + '"></video>'
+            : '<audio class="guidance-audio" controls preload="metadata" src="' + escapeHtml(clip.public_url) + '"></audio>';
+        return '<div class="card admin-card">' +
+            "<h2>Currently Live on All Companions</h2>" +
+            (clip.title ? "<p class=\"admin-live-title\">" + escapeHtml(clip.title) + "</p>" : "") +
+            (clip.note ? '<p class="guidance-body">' + escapeHtml(clip.note) + "</p>" : "") +
+            mediaTag +
+            '<button class="btn secondary" type="button" data-action="remove-guidance-clip"' +
+            (state.guidanceUploadBusy ? " disabled" : "") + ">Remove clip</button>" +
+            "</div>";
+    }
+
+    function adminRecordCardHtml(mode) {
+        var isVideo = mode === "video";
+        var active = state.adminRecordMode === mode;
+        var recording = active && state.adminRecordPhase === "recording";
+        var preview = active && state.adminRecordPhase === "preview" && adminPreviewUrl;
+        var html = '<div class="card admin-card">' +
+            "<h2>" + (isVideo ? "Record Video (60s)" : "Record Audio (60s)") + "</h2>";
+        if (!recorderSupported()) {
+            return html + '<p class="lead">Recording is not available in this browser. You can still upload a clip below.</p></div>';
+        }
+        html += '<p class="admin-timer" id="' + (active ? "admin-record-timer" : "admin-record-timer-" + mode) + '">' +
+            formatAdminTimer(active ? state.adminRecordMs : 0) + "</p>";
+        if (isVideo && recording) {
+            html += '<video id="admin-live-preview" class="admin-live-preview" autoplay muted playsinline></video>';
+        }
+        if (preview) {
+            html += isVideo
+                ? '<video class="guidance-video" controls playsinline src="' + escapeHtml(adminPreviewUrl) + '"></video>'
+                : '<audio class="guidance-audio" controls src="' + escapeHtml(adminPreviewUrl) + '"></audio>';
+        }
+        if (recording) {
+            html += '<button class="btn" type="button" data-action="stop-admin-record">Stop</button>';
+        } else {
+            html += '<button class="btn" type="button" data-action="' + (preview ? "rerecord-admin-" : "record-admin-") + mode + '">' +
+                (preview ? "Re-record" : (isVideo ? "Record video" : "Record audio")) + "</button>";
+        }
+        return html + "</div>";
+    }
+
+    function renderAdmin() {
+        if (!isBenCoach()) {
+            setScreen("today");
+            return;
+        }
+        ensureGuidanceClip();
+        viewEl.innerHTML =
+            '<button class="btn secondary admin-back" type="button" data-nav="today">Back to Today</button>' +
+            '<p class="kicker">Administrator</p>' +
+            "<h1>Publish today’s message.</h1>" +
+            '<p class="lead">Record or upload one 60-second clip for every Companion.</p>' +
+            adminLivePreviewHtml() +
+            adminRecordCardHtml("audio") +
+            adminRecordCardHtml("video") +
+            '<div class="card admin-card">' +
+            "<h2>Upload Audio or Video</h2>" +
+            '<label class="guidance-file-pick">Choose audio or video' +
+            '<input id="guidance-clip-file" type="file" accept="audio/*,video/*">' +
+            "</label>" +
+            (state.guidanceUploadFileName ? '<p class="hint">' + escapeHtml(state.guidanceUploadFileName) + "</p>" : "") +
+            "</div>" +
+            '<div class="card admin-card">' +
+            '<input id="guidance-clip-title" type="text" maxlength="80" placeholder="Optional title" value="' +
+            escapeHtml(state.guidanceUploadTitle || "") + '">' +
+            '<input id="guidance-clip-note" type="text" maxlength="140" placeholder="Optional note" value="' +
+            escapeHtml(state.guidanceUploadNote || "") + '">' +
+            '<button class="btn" type="button" data-action="publish-guidance-clip"' +
+            (state.guidanceUploadBusy ? " disabled" : "") + ">" +
+            (state.guidanceUploadBusy ? "Uploading..." : "Publish to all Companions") + "</button>" +
+            (state.adminRecordError ? '<p class="error">' + escapeHtml(state.adminRecordError) + "</p>" : "") +
+            (state.guidanceUploadStatus ? '<p class="guidance-upload-status" role="status">' +
+                escapeHtml(state.guidanceUploadStatus) + "</p>" : "") +
+            "</div>";
+        if (state.adminRecordPhase === "recording") bindAdminLivePreview();
     }
 
     function publishGuidanceClip() {
         if (!isBenCoach() || state.guidanceUploadBusy) return;
         captureGuidanceUploadDraft();
         if (!guidanceUploadFile) {
-            state.guidanceUploadStatus = "Choose an audio or video clip first.";
+            state.guidanceUploadStatus = "Record or choose a clip first.";
             render();
             return;
         }
@@ -3648,6 +3916,7 @@
         else if (state.screen === "history-detail") renderHistoryDetail();
         else if (state.screen === "history-weekly") renderWeeklySummary();
         else if (state.screen === "values") renderValues(profile);
+        else if (state.screen === "admin") renderAdmin();
         else renderToday(profile);
         if (state.screen === "today" && state.focusTimer.phase === "running") {
             startFocusTicker();
@@ -4178,6 +4447,7 @@
                 stopDictation();
                 resetFocusTimer(false);
                 state.focusNote = "";
+                stopAdminCapture(true);
                 clearSession();
                 state.screen = "gate";
                 state.draft = {};
@@ -4193,8 +4463,14 @@
                 saveValues();
             } else if (action === "save-moves") {
                 saveTodayMoves();
-            } else if (action === "toggle-guidance-upload") {
-                toggleGuidanceUploadPanel();
+            } else if (action === "open-admin") {
+                openAdminScreen();
+            } else if (action === "record-admin-audio" || action === "rerecord-admin-audio") {
+                startAdminRecording("audio");
+            } else if (action === "record-admin-video" || action === "rerecord-admin-video") {
+                startAdminRecording("video");
+            } else if (action === "stop-admin-record") {
+                stopAdminRecording();
             } else if (action === "publish-guidance-clip") {
                 publishGuidanceClip();
             } else if (action === "remove-guidance-clip") {
@@ -4462,6 +4738,10 @@
             guidanceUploadFile = input.files && input.files[0] ? input.files[0] : null;
             state.guidanceUploadFileName = guidanceUploadFile ? guidanceUploadFile.name : "";
             state.guidanceUploadStatus = "";
+            state.adminRecordMode = "";
+            state.adminRecordPhase = "idle";
+            state.adminRecordMs = 0;
+            revokeAdminPreview();
             render();
             return;
         }
@@ -4481,6 +4761,7 @@
     window.addEventListener("pagehide", function () {
         stopSpeech();
         stopDictation();
+        stopAdminCapture(false);
         persistCurrentDraft();
         clearFocusTicker();
     });
@@ -4506,7 +4787,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=21", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=22", { scope: "./" }).catch(function () {});
         });
     }
 
