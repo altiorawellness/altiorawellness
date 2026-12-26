@@ -744,11 +744,59 @@
         return dated[0] || monthly[0];
     }
 
+    function firstActiveGoal(list) {
+        var goals = Array.isArray(list) ? list : [];
+        for (var i = 0; i < goals.length; i += 1) {
+            var goal = goals[i];
+            if (goal && String(goal.text || "").trim() && !goal.done) {
+                return goal;
+            }
+        }
+        return null;
+    }
+
+    function getPrimaryGoal(source) {
+        var goals = emptyGoals();
+        if (source && source.goals) goals = source.goals;
+        else if (source && (source.monthly || source.daily || source.yearly || source.lifetime)) goals = source;
+        else goals = getGoals();
+        var order = ["monthly", "daily", "yearly", "lifetime"];
+        for (var i = 0; i < order.length; i += 1) {
+            var level = order[i];
+            var match = firstActiveGoal(goals[level]);
+            if (match) {
+                return {
+                    id: match.id || "",
+                    text: String(match.text || "").trim(),
+                    level: level,
+                    targetDate: match.targetDate || ""
+                };
+            }
+        }
+        return null;
+    }
+
     function monthlyFocusHtml() {
         var focus = activeMonthlyFocus();
         if (!focus) return "";
         return '<button class="monthly-focus" type="button" data-action="open-monthly-focus">Monthly focus: <span>' +
             escapeHtml(focus.text) + "</span></button>";
+    }
+
+    function currentFocusHtml(options) {
+        var opts = options || {};
+        var focus = getPrimaryGoal();
+        if (!focus) {
+            if (opts.omitEmpty) return "";
+            return '<button class="current-focus current-focus-empty" type="button" data-action="open-current-focus">Set your main goal →</button>';
+        }
+        var inner =
+            '<span class="current-focus-label">Current Focus</span>' +
+            '<span class="current-focus-text">' + escapeHtml(focus.text) + "</span>";
+        if (opts.interactive === false) {
+            return '<div class="current-focus current-focus-static">' + inner + "</div>";
+        }
+        return '<button class="current-focus" type="button" data-action="open-current-focus">' + inner + "</button>";
     }
 
     function persistFlowDraft(flow, payload) {
@@ -848,7 +896,8 @@
         pickQuote: pickQuote,
         allQuotesForValues: allQuotesForValues,
         quoteWouldRepeatWithinSevenDays: quoteWouldRepeatWithinSevenDays,
-        todayKey: todayKey
+        todayKey: todayKey,
+        getPrimaryGoal: getPrimaryGoal
     };
 
     function setScreen(screen, options) {
@@ -3167,11 +3216,11 @@
         viewEl.innerHTML =
             '<p class="kicker">' + escapeHtml(formatLongDate(key)) + "</p>" +
             "<h1>" + greetingForHour() + ", " + escapeHtml(profile.name.split(" ")[0]) + ".</h1>" +
-            monthlyFocusHtml() +
             '<p class="momentum">' + escapeHtml(momentumLine()) + "</p>" +
             '<div class="value-pills">' + profile.values.map(function (value) {
                 return "<span>" + escapeHtml(value) + "</span>";
             }).join("") + "</div>" +
+            currentFocusHtml() +
             '<button class="reset-card" type="button" data-action="open-reset">' +
             "<strong>Reset</strong>" +
             "<small>A one-minute pause for a hard moment, urge, or stress.</small>" +
@@ -4169,6 +4218,7 @@
             "<h2>Today’s direction</h2>" +
             "<p>" + escapeHtml(morning.direction || "If you have not chosen a direction yet, choose one small way to be steady for the next hour.") + "</p>" +
             "</div>" +
+            currentFocusHtml({ interactive: false, omitEmpty: true }) +
             '<div class="card">' +
             '<div class="listen-row"><h2>One small next move</h2>' + listenButton("reset-grounding", GROUNDING_CUE) + "</div>" +
             (nextMove
@@ -4540,6 +4590,7 @@
             '<div class="card home-hero">' +
             "<h1>" + greetingForHour() + ", " + escapeHtml(firstName) + "</h1>" +
             '<p class="home-date">' + escapeHtml(formatHomeDate(new Date())) + "</p>" +
+            currentFocusHtml() +
             '<button class="btn" type="button" data-nav="today">Begin the Day →</button>' +
             "</div>" +
             privateNoteCardHtml() +
@@ -5357,6 +5408,10 @@
             } else if (action === "open-monthly-focus") {
                 state.goalLevel = "monthly";
                 setScreen("goals");
+            } else if (action === "open-current-focus") {
+                var primary = getPrimaryGoal();
+                state.goalLevel = primary && primary.level ? primary.level : "monthly";
+                setScreen("goals");
             } else if (action === "open-weekly") {
                 setScreen("history-weekly");
             } else if (action === "export-weekly") {
@@ -5740,7 +5795,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=27", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=28", { scope: "./" }).catch(function () {});
         });
     }
 
