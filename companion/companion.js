@@ -16,7 +16,7 @@
     var MIN_VALUES = 3;
     var MAX_VALUES = 8;
     var SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-    var DICTATION_HINT = "Type or tap the mic to speak";
+    var DICTATION_HINT = "";
     var MOOD_LEVELS = [
         { value: 1, label: "Heavy" },
         { value: 2, label: "Low" },
@@ -97,7 +97,7 @@
         settle: {
             id: "settle",
             label: "Settle",
-            subtitle: "Longer exhale to calm down and steady yourself.",
+            subtitle: "",
             cue: "Set both feet on the ground. Inhale for 4, hold for 4, exhale for 6. Let the next breath arrive and leave. Nothing needs to be solved in this minute.",
             phases: [
                 { name: "Inhale", seconds: 4, from: 0.82, to: 1.18 },
@@ -108,7 +108,7 @@
         focus: {
             id: "focus",
             label: "Focus",
-            subtitle: "Box breathing to sharpen focus and clear fog.",
+            subtitle: "",
             cue: "Set both feet on the ground. Inhale for 4, hold for 4, exhale for 4, hold for 4. Follow the circle and let the next breath arrive. Nothing needs to be solved in this minute.",
             phases: [
                 { name: "Inhale", seconds: 4, from: 0.82, to: 1.18 },
@@ -126,6 +126,7 @@
     var state = {
         screen: "gate",
         morningStep: "greeting",
+        morningGoDeeper: false,
         selectedValues: [],
         error: "",
         historyDate: null,
@@ -153,6 +154,8 @@
         copyFlash: false,
         downloadFlash: false,
         backupFlash: "",
+        backupOpen: false,
+        highlightHomeMessage: false,
         openDropdown: null,
         focusTimer: {
             open: false,
@@ -340,8 +343,7 @@
         var hour = new Date().getHours();
         if (hour < 12) return "morning";
         if (hour < 17) return "midday";
-        if (hour < 21) return "evening";
-        return "sleep";
+        return "evening";
     }
 
     function normalize(value) {
@@ -742,11 +744,59 @@
         return dated[0] || monthly[0];
     }
 
+    function firstActiveGoal(list) {
+        var goals = Array.isArray(list) ? list : [];
+        for (var i = 0; i < goals.length; i += 1) {
+            var goal = goals[i];
+            if (goal && String(goal.text || "").trim() && !goal.done) {
+                return goal;
+            }
+        }
+        return null;
+    }
+
+    function getPrimaryGoal(source) {
+        var goals = emptyGoals();
+        if (source && source.goals) goals = source.goals;
+        else if (source && (source.monthly || source.daily || source.yearly || source.lifetime)) goals = source;
+        else goals = getGoals();
+        var order = ["monthly", "daily", "yearly", "lifetime"];
+        for (var i = 0; i < order.length; i += 1) {
+            var level = order[i];
+            var match = firstActiveGoal(goals[level]);
+            if (match) {
+                return {
+                    id: match.id || "",
+                    text: String(match.text || "").trim(),
+                    level: level,
+                    targetDate: match.targetDate || ""
+                };
+            }
+        }
+        return null;
+    }
+
     function monthlyFocusHtml() {
         var focus = activeMonthlyFocus();
         if (!focus) return "";
         return '<button class="monthly-focus" type="button" data-action="open-monthly-focus">Monthly focus: <span>' +
             escapeHtml(focus.text) + "</span></button>";
+    }
+
+    function currentFocusHtml(options) {
+        var opts = options || {};
+        var focus = getPrimaryGoal();
+        if (!focus) {
+            if (opts.omitEmpty) return "";
+            return '<button class="current-focus current-focus-empty" type="button" data-action="open-current-focus">Set your main goal →</button>';
+        }
+        var inner =
+            '<span class="current-focus-label">Current Focus</span>' +
+            '<span class="current-focus-text">' + escapeHtml(focus.text) + "</span>";
+        if (opts.interactive === false) {
+            return '<div class="current-focus current-focus-static">' + inner + "</div>";
+        }
+        return '<button class="current-focus" type="button" data-action="open-current-focus">' + inner + "</button>";
     }
 
     function persistFlowDraft(flow, payload) {
@@ -846,10 +896,12 @@
         pickQuote: pickQuote,
         allQuotesForValues: allQuotesForValues,
         quoteWouldRepeatWithinSevenDays: quoteWouldRepeatWithinSevenDays,
-        todayKey: todayKey
+        todayKey: todayKey,
+        getPrimaryGoal: getPrimaryGoal
     };
 
     function setScreen(screen, options) {
+        if (screen === "sleep") screen = "evening";
         if (state.screen === "reset" && screen !== "reset") {
             resetBreathSession(true);
         }
@@ -869,11 +921,26 @@
         state.screen = screen;
         state.error = "";
         render();
-        if (options && options.smoothScroll) {
+        if (options && options.highlightMessage) {
+            scrollToHomeMessage();
+        } else if (options && options.smoothScroll) {
             window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
         } else {
             window.scrollTo(0, 0);
         }
+    }
+
+    function scrollToHomeMessage() {
+        var card = document.getElementById("todays-message");
+        if (!card) {
+            window.scrollTo(0, 0);
+            return;
+        }
+        card.classList.add("home-message-highlight");
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        window.setTimeout(function () {
+            card.classList.remove("home-message-highlight");
+        }, 2200);
     }
 
     function canOpenToday() {
@@ -887,20 +954,14 @@
         captureVisibleDraft();
         if (state.screen === "morning" && !(getDay(todayKey()).morning && getDay(todayKey()).morning.complete)) {
             persistFlowDraft("morning", morningDraftPayloadPreservingMoves());
-        } else if (state.screen === "evening") {
+        } else if (state.screen === "evening" || state.screen === "sleep") {
             persistFlowDraft("evening", eveningDraftPayload());
+            persistSleepUnloadToDay(state.draft.sleepUnload || "");
         } else if (state.screen === "midday") {
             persistFlowDraft("midday", {
                 mind: state.draft.mind || "",
                 note: state.draft.note || ""
             });
-        } else if (state.screen === "sleep") {
-            persistFlowDraft("sleep", {
-                goalsNote: state.draft.goalsNote || "",
-                journal: state.draft.journal || "",
-                sleepUnload: state.draft.sleepUnload || ""
-            });
-            persistSleepUnloadToDay(state.draft.sleepUnload || "");
         } else if (state.screen === "home") {
             captureHomeDraft();
         } else if (state.screen === "admin") {
@@ -966,7 +1027,7 @@
         viewEl.innerHTML =
             '<p class="kicker">Client portal</p>' +
             "<h1>Welcome back.</h1>" +
-            '<p class="lead">This companion is for active Altiora Wellness coaching clients. Enter the name, email, and access code Ben shared with you.</p>' +
+            '<p class="lead">Enter the details Ben shared with you.</p>' +
             '<form class="card" id="gate-form">' +
             '<label for="name">Name</label>' +
             '<input id="name" name="name" type="text" autocomplete="name" required value="' + escapeHtml(name) + '">' +
@@ -1511,36 +1572,47 @@
             (clip.note ? '<p class="guidance-body">' + escapeHtml(clip.note) + "</p>" : "") +
             mediaTag +
             '<button class="btn secondary" type="button" data-action="remove-guidance-clip"' +
-            (state.guidanceUploadBusy ? " disabled" : "") + ">Remove clip</button>" +
+            (state.guidanceUploadBusy ? " disabled" : "") + ">Remove</button>" +
             "</div>";
     }
 
-    function adminRecordCardHtml(mode) {
-        var isVideo = mode === "video";
-        var active = state.adminRecordMode === mode;
+    function adminMediaRowHtml(target) {
+        var isPrivate = target === "private";
+        var fileId = isPrivate ? "private-clip-file" : "guidance-clip-file";
+        var fileName = isPrivate ? state.privateUploadFileName : state.guidanceUploadFileName;
+        var activeTarget = state.adminRecordTarget === "private" ? "private" : "community";
+        var active = activeTarget === (isPrivate ? "private" : "community");
         var recording = active && state.adminRecordPhase === "recording";
         var preview = active && state.adminRecordPhase === "preview" && adminPreviewUrl;
-        var html = '<div class="card admin-card">' +
-            "<h2>" + (isVideo ? "Record Video (60s)" : "Record Audio (60s)") + "</h2>";
+        var mode = active ? state.adminRecordMode : "";
+        var html = '<div class="card admin-card admin-media-card">' +
+            '<div class="admin-media-row" role="group" aria-label="Clip options">' +
+            '<button class="btn secondary" type="button" data-action="record-admin-audio">Record Audio</button>' +
+            '<button class="btn secondary" type="button" data-action="record-admin-video">Record Video</button>' +
+            '<label class="btn secondary admin-upload-btn">Upload' +
+            '<input id="' + fileId + '" type="file" accept="audio/*,video/*">' +
+            "</label></div>";
         if (!recorderSupported()) {
-            return html + '<p class="lead">Recording is not available in this browser. You can still upload a clip below.</p></div>';
+            html += '<p class="hint">Recording is not available in this browser. You can still upload a clip.</p>';
         }
-        html += '<p class="admin-timer" id="' + (active ? "admin-record-timer" : "admin-record-timer-" + mode) + '">' +
-            formatAdminTimer(active ? state.adminRecordMs : 0) + "</p>";
-        if (isVideo && recording) {
-            html += '<video id="admin-live-preview" class="admin-live-preview" autoplay muted playsinline></video>';
+        if (recording || preview) {
+            html += '<p class="admin-timer" id="admin-record-timer">' +
+                formatAdminTimer(state.adminRecordMs) + "</p>";
+            if (mode === "video" && recording) {
+                html += '<video id="admin-live-preview" class="admin-live-preview" autoplay muted playsinline></video>';
+            }
+            if (preview) {
+                html += mode === "video"
+                    ? '<video class="guidance-video" controls playsinline src="' + escapeHtml(adminPreviewUrl) + '"></video>'
+                    : '<audio class="guidance-audio" controls src="' + escapeHtml(adminPreviewUrl) + '"></audio>';
+            }
+            if (recording) {
+                html += '<button class="btn" type="button" data-action="stop-admin-record">Stop</button>';
+            } else if (preview) {
+                html += '<button class="btn" type="button" data-action="rerecord-admin-' + escapeHtml(mode) + '">Re-record</button>';
+            }
         }
-        if (preview) {
-            html += isVideo
-                ? '<video class="guidance-video" controls playsinline src="' + escapeHtml(adminPreviewUrl) + '"></video>'
-                : '<audio class="guidance-audio" controls src="' + escapeHtml(adminPreviewUrl) + '"></audio>';
-        }
-        if (recording) {
-            html += '<button class="btn" type="button" data-action="stop-admin-record">Stop</button>';
-        } else {
-            html += '<button class="btn" type="button" data-action="' + (preview ? "rerecord-admin-" : "record-admin-") + mode + '">' +
-                (preview ? "Re-record" : (isVideo ? "Record video" : "Record audio")) + "</button>";
-        }
+        if (fileName) html += '<p class="hint">' + escapeHtml(fileName) + "</p>";
         return html + "</div>";
     }
 
@@ -1548,17 +1620,8 @@
         var live = Boolean(liveGuidanceClip());
         return '<p class="kicker">Community Message</p>' +
             "<h1>Homepage message for everyone.</h1>" +
-            '<p class="lead">Record or upload one 60-second clip. It appears on the Homepage for all members.</p>' +
             adminLivePreviewHtml() +
-            adminRecordCardHtml("audio") +
-            adminRecordCardHtml("video") +
-            '<div class="card admin-card">' +
-            "<h2>Upload Audio or Video</h2>" +
-            '<label class="guidance-file-pick">Choose audio or video' +
-            '<input id="guidance-clip-file" type="file" accept="audio/*,video/*">' +
-            "</label>" +
-            (state.guidanceUploadFileName ? '<p class="hint">' + escapeHtml(state.guidanceUploadFileName) + "</p>" : "") +
-            "</div>" +
+            adminMediaRowHtml("community") +
             '<div class="card admin-card">' +
             '<input id="guidance-clip-title" type="text" maxlength="80" placeholder="Optional title" value="' +
             escapeHtml(state.guidanceUploadTitle || "") + '">' +
@@ -1567,8 +1630,6 @@
             '<button class="btn" type="button" data-action="publish-guidance-clip"' +
             (state.guidanceUploadBusy ? " disabled" : "") + ">" +
             (state.guidanceUploadBusy ? "Uploading..." : (live ? "Replace Homepage clip" : "Publish to Homepage")) + "</button>" +
-            (live ? '<button class="btn secondary" type="button" data-action="remove-guidance-clip"' +
-                (state.guidanceUploadBusy ? " disabled" : "") + ">Remove</button>" : "") +
             (state.adminRecordError && state.adminRecordTarget !== "private" ? '<p class="error">' + escapeHtml(state.adminRecordError) + "</p>" : "") +
             (state.guidanceUploadStatus ? '<p class="guidance-upload-status" role="status">' +
                 escapeHtml(state.guidanceUploadStatus) + "</p>" : "") +
@@ -1613,25 +1674,19 @@
     function privateAdminHtml() {
         return '<p class="kicker">Private 1-on-1 Message</p>' +
             "<h1>To one member.</h1>" +
-            '<p class="lead">Send a private note, audio clip, or video clip that only that member will see.</p>' +
+            '<p class="lead">Only this member will see it.</p>' +
             '<div class="card admin-card">' +
             '<label for="private-recipient">Recipient</label>' +
             '<select id="private-recipient">' + privateRecipientOptionsHtml() + "</select>" +
             '<label for="private-title">Optional title</label>' +
-            '<input id="private-title" type="text" maxlength="120" placeholder="Optional title" value="' +
+            '<input id="private-title" type="text" maxlength="120" value="' +
             escapeHtml(state.privateTitle || "") + '">' +
             '<label for="private-body">Message</label>' +
             '<textarea id="private-body" maxlength="1000" placeholder="Write a private note…">' +
             escapeHtml(state.privateBody || "") + "</textarea>" +
             "</div>" +
-            adminRecordCardHtml("audio") +
-            adminRecordCardHtml("video") +
+            adminMediaRowHtml("private") +
             '<div class="card admin-card">' +
-            "<h2>Upload Audio or Video</h2>" +
-            '<label class="guidance-file-pick">Choose audio or video' +
-            '<input id="private-clip-file" type="file" accept="audio/*,video/*">' +
-            "</label>" +
-            (state.privateUploadFileName ? '<p class="hint">' + escapeHtml(state.privateUploadFileName) + "</p>" : "") +
             '<button class="btn" type="button" data-action="send-private-message"' +
             (state.privateUploadBusy ? " disabled" : "") + ">" +
             (state.privateUploadBusy ? "Sending..." : "Send Private Message") + "</button>" +
@@ -2367,12 +2422,13 @@
                     (midday.note ? " — " + midday.note : ""));
             }
             appendIf(lines, "  Evening mood & energy", moodEnergySummary(evening));
-            appendIf(lines, "  Win / did well", evening.didWell);
+            appendIf(lines, "  What went well, and what would you repeat?", evening.reflection);
+            if (!evening.reflection) appendIf(lines, "  Win / did well", evening.didWell);
             appendIf(lines, "  Where it got hard", evening.slipped);
             appendIf(lines, "  What would help next time", evening.helpNext);
-            appendIf(lines, "  Repeat", evening.repeat);
+            if (!evening.reflection) appendIf(lines, "  Repeat", evening.repeat);
             appendIf(lines, "  Morning goals before sleep", sleep.goalsNote);
-            appendIf(lines, "  Journal before sleep", sleep.journal);
+            appendIf(lines, "  Journal", sleep.journal);
             appendIf(lines, "  Parked for tomorrow", day.sleepUnload);
         });
         lines.push("");
@@ -2499,15 +2555,21 @@
     }
 
     function backupCardHtml() {
-        return '<div class="card backup-card">' +
-            "<h2>Export / Import Backup (.json)</h2>" +
-            '<p class="hint">Download a full copy of your Companion data, or restore from a backup file. This stays under your control.</p>' +
-            '<div class="btn-row">' +
-            '<button class="btn secondary" type="button" data-action="export-backup">Export backup</button>' +
-            '<button class="btn secondary" type="button" data-action="import-backup">Import backup</button>' +
-            "</div>" +
+        return '<div class="backup-quiet">' +
+            '<button class="text-btn backup-toggle" type="button" data-action="toggle-backup" aria-expanded="' +
+            (state.backupOpen ? "true" : "false") + '">Backup</button>' +
+            (state.backupOpen
+                ? '<div class="card backup-card">' +
+                    "<h2>Export / Import Backup (.json)</h2>" +
+                    '<div class="btn-row">' +
+                    '<button class="btn secondary" type="button" data-action="export-backup">Export backup</button>' +
+                    '<button class="btn secondary" type="button" data-action="import-backup">Import backup</button>' +
+                    "</div>" +
+                    (state.backupFlash ? '<p class="copy-status" role="status">' + escapeHtml(state.backupFlash) + "</p>" : "") +
+                    "</div>"
+                : "") +
             '<input class="hidden" id="backup-file" type="file" accept="application/json,.json">' +
-            (state.backupFlash ? '<p class="copy-status" role="status">' + escapeHtml(state.backupFlash) + "</p>" : "") +
+            (!state.backupOpen && state.backupFlash ? '<p class="copy-status" role="status">' + escapeHtml(state.backupFlash) + "</p>" : "") +
             "</div>";
     }
 
@@ -3008,7 +3070,6 @@
         }
         return '<div class="card calendar-card">' +
             "<h2>This month</h2>" +
-            '<p class="hint">Tap a date to add a plan or reminder.</p>' +
             '<div class="cal-head">' +
             '<div class="cal-nav"><button type="button" data-cal-nav="-1" aria-label="Previous month">Prev</button></div>' +
             "<strong>" + escapeHtml(monthLabel(year, month)) + "</strong>" +
@@ -3049,7 +3110,7 @@
             '<label for="plan-time">Optional time</label>' +
             '<input id="plan-time" name="time" type="time" value="' + escapeHtml(draft.time || "") + '">' +
             '<label for="plan-note">Optional note</label>' +
-            dictateField('<textarea id="plan-note" name="note" placeholder="' + DICTATION_HINT + '">' + escapeHtml(draft.note || "") + "</textarea>", "plan-note", "the plan note") +
+            dictateField('<textarea id="plan-note" name="note" placeholder="Optional note">' + escapeHtml(draft.note || "") + "</textarea>", "plan-note", "the plan note") +
             '<button class="btn" type="submit">' + (editing ? "Save plan" : "Add to this date") + "</button>" +
             (editing ? '<button class="btn secondary" type="button" data-action="cancel-plan-edit">Cancel</button>' : "") +
             "</form></div>";
@@ -3062,17 +3123,10 @@
         return "This month’s focus";
     }
 
-    function levelLead(level) {
-        if (level === "daily") return "Small promises for today. Keep them light enough to actually live.";
-        if (level === "yearly") return "A few directions for the year, wide enough to guide and close enough to practise.";
-        if (level === "lifetime") return "The longer horizon. These are doorways, not a scorecard.";
-        return "What you want this month to stand for. Daily moves can lean on this.";
-    }
-
     function renderGoalList(level) {
         var goals = getGoals()[level] || [];
         if (!goals.length) {
-            return '<p class="gentle-note">Nothing set yet. A starter below can open the first doorway.</p>';
+            return '<p class="gentle-note">Nothing set yet.</p>';
         }
         return goals.map(function (goal) {
             return '<div class="goal-item' + (goal.done ? " done" : "") + '">' +
@@ -3094,8 +3148,7 @@
         var editing = Boolean(state.goalEditId);
         viewEl.innerHTML =
             '<p class="kicker">Goals</p>' +
-            "<h1>Direction, held lightly.</h1>" +
-            '<p class="lead">Monthly stays in view. Daily, yearly, and lifetime are here when you want a wider or closer look.</p>' +
+            "<h1>Goals</h1>" +
             '<div class="goal-switcher four" role="tablist" aria-label="Goal levels">' +
             GOAL_LEVELS.map(function (item) {
                 var label = item.charAt(0).toUpperCase() + item.slice(1);
@@ -3104,7 +3157,6 @@
             "</div>" +
             '<div class="card">' +
             "<h2>" + escapeHtml(levelTitle(level)) + "</h2>" +
-            '<p class="lead" style="margin-bottom:12px;">' + escapeHtml(levelLead(level)) + "</p>" +
             renderGoalList(level) +
             '<form id="goal-form">' +
             '<label for="goal-text">' + (editing ? "Edit this intention" : "Add an intention") + "</label>" +
@@ -3119,7 +3171,7 @@
                     return 'data-goal-starter="' + escapeHtml(opt.value) + '"';
                 }
             }) +
-            dictateField('<input id="goal-text" name="text" type="text" required placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(draft.text || "") + '">', "goal-text", "this intention") +
+            dictateField('<input id="goal-text" name="text" type="text" required placeholder="Your intention" value="' + escapeHtml(draft.text || "") + '">', "goal-text", "this intention") +
             (level === "monthly" || level === "daily"
                 ? '<label for="goal-date">Optional target date</label><input id="goal-date" name="targetDate" type="date" value="' + escapeHtml(draft.targetDate || "") + '">'
                 : "") +
@@ -3136,8 +3188,7 @@
         var day = getDay(key);
         var morningDone = Boolean(day.morning && day.morning.complete);
         var middayDone = Boolean(day.midday && day.midday.complete);
-        var eveningDone = Boolean(day.evening && day.evening.complete);
-        var sleepDone = Boolean(day.sleep && day.sleep.complete);
+        var eveningDone = Boolean((day.evening && day.evening.complete) || (day.sleep && day.sleep.complete) || sleepUnloadText(day));
         var suggested = suggestedFlow();
 
         var movesHtml = "";
@@ -3165,22 +3216,20 @@
         viewEl.innerHTML =
             '<p class="kicker">' + escapeHtml(formatLongDate(key)) + "</p>" +
             "<h1>" + greetingForHour() + ", " + escapeHtml(profile.name.split(" ")[0]) + ".</h1>" +
-            '<p class="lead">A quiet place to return to what you chose.</p>' +
-            monthlyFocusHtml() +
             '<p class="momentum">' + escapeHtml(momentumLine()) + "</p>" +
             '<div class="value-pills">' + profile.values.map(function (value) {
                 return "<span>" + escapeHtml(value) + "</span>";
             }).join("") + "</div>" +
+            currentFocusHtml() +
             '<button class="reset-card" type="button" data-action="open-reset">' +
             "<strong>Reset</strong>" +
             "<small>A one-minute pause for a hard moment, urge, or stress.</small>" +
             "</button>" +
-            guidanceCardHtml() +
+            '<button class="today-message-link" type="button" data-action="open-home-message">Today\'s Message from Ben →</button>' +
             '<div class="stack" style="margin-top:18px;">' +
             flowCard("morning", "Morning", morningDone ? "Direction set for today" : "Values, a Stoic line, and today’s direction", morningDone, suggested === "morning") +
             flowCard("midday", "Midday", middayDone ? "Awareness check saved" : "Where did your mind just go?", middayDone, suggested === "midday") +
-            flowCard("evening", "Evening", eveningDone ? "Review saved" : "A short look back at the day", eveningDone, suggested === "evening") +
-            flowCard("sleep", "Reflections Before Sleep", sleepDone ? "Bedtime reflection saved" : "Review this morning’s goals and journal before bed", sleepDone, suggested === "sleep") +
+            flowCard("evening", "Evening", eveningDone ? "Wind-down saved" : "Mood, a short look back, and rest", eveningDone, suggested === "evening") +
             "</div>" +
             movesHtml;
     }
@@ -3228,7 +3277,6 @@
                     return 'data-energy="' + escapeHtml(opt.value) + '" data-scope="' + escapeHtml(scope) + '"';
                 }
             }) +
-            '<p class="hint">One tap is enough. You can skip this if you prefer.</p>' +
             "</div>";
     }
 
@@ -3253,7 +3301,7 @@
 
     function optionalNoteField(id, name, value) {
         return dictateField(
-            '<textarea id="' + id + '" name="' + name + '" placeholder="' + DICTATION_HINT + '">' + escapeHtml(value || "") + "</textarea>",
+            '<textarea id="' + id + '" name="' + name + '" placeholder="Optional note">' + escapeHtml(value || "") + "</textarea>",
             id,
             "this note"
         );
@@ -3298,7 +3346,8 @@
             direction: state.draft.direction || "",
             directionCustom: state.draft.directionCustom || "",
             move1: state.draft.move1 || "",
-            move2: state.draft.move2 || ""
+            move2: state.draft.move2 || "",
+            goDeeper: Boolean(state.morningGoDeeper)
         };
     }
 
@@ -3323,8 +3372,21 @@
             didWell: state.draft.didWell || "",
             slipped: state.draft.slipped || "",
             repeat: state.draft.repeat || "",
-            helpNext: state.draft.helpNext || ""
+            helpNext: state.draft.helpNext || "",
+            reflection: state.draft.reflection || "",
+            journal: state.draft.journal || "",
+            goalsNote: state.draft.goalsNote || "",
+            sleepUnload: state.draft.sleepUnload || ""
         };
+    }
+
+    function eveningReflectionText(evening) {
+        if (!evening) return "";
+        if (String(evening.reflection || "").trim()) return String(evening.reflection).trim();
+        var bits = [evening.didWell, evening.repeat, evening.slipped, evening.helpNext].map(function (value) {
+            return String(value || "").trim();
+        }).filter(Boolean);
+        return bits.join(" · ");
     }
 
     function restoreMorningDraft() {
@@ -3332,31 +3394,45 @@
         if (stored) {
             state.draft = stored;
             state.morningStep = stored.step || "greeting";
+            state.morningGoDeeper = Boolean(stored.goDeeper);
+            if (state.morningStep === "dichotomy") state.morningStep = "direction";
         } else {
             state.draft = {};
             state.morningStep = "greeting";
+            state.morningGoDeeper = false;
         }
     }
 
     function restoreEveningDraft() {
-        var stored = getDraftStore().evening;
-        var evening = getDay(todayKey()).evening || {};
+        var stored = getDraftStore().evening || getDraftStore().sleep;
+        var day = getDay(todayKey());
+        var evening = day.evening || {};
+        var sleep = day.sleep || {};
         if (stored) {
             state.draft = stored;
+            if (state.draft.reflection == null) state.draft.reflection = eveningReflectionText(evening);
+            if (state.draft.journal == null) state.draft.journal = sleep.journal || "";
+            if (state.draft.sleepUnload == null) state.draft.sleepUnload = day.sleepUnload || "";
             return;
         }
-        if (evening.complete) {
+        if (evening.complete || sleep.complete || sleepUnloadText(day)) {
             state.draft = {
                 mood: evening.mood || "",
                 energy: evening.energy || "",
                 didWell: evening.didWell || "",
                 slipped: evening.slipped || "",
                 repeat: evening.repeat || "",
-                helpNext: evening.helpNext || ""
+                helpNext: evening.helpNext || "",
+                reflection: eveningReflectionText(evening),
+                journal: sleep.journal || "",
+                goalsNote: sleep.goalsNote || "",
+                sleepUnload: day.sleepUnload || ""
             };
             return;
         }
-        state.draft = {};
+        state.draft = {
+            sleepUnload: day.sleepUnload || ""
+        };
     }
 
     function captureVisibleDraft() {
@@ -3371,8 +3447,9 @@
         var slipped = document.getElementById("slipped");
         var repeat = document.getElementById("repeat");
         var helpNext = document.getElementById("help-next");
+        var reflection = document.getElementById("evening-reflection");
         var goalsNote = document.getElementById("sleep-goals-note");
-        var journal = document.getElementById("sleep-journal");
+        var journal = document.getElementById("sleep-journal") || document.getElementById("evening-journal");
         var sleepUnload = document.getElementById("sleep-unload");
 
         if (control) state.draft.control = control.value;
@@ -3386,6 +3463,7 @@
         if (slipped) state.draft.slipped = slipped.value;
         if (repeat) state.draft.repeat = repeat.value;
         if (helpNext) state.draft.helpNext = helpNext.value;
+        if (reflection) state.draft.reflection = reflection.value;
         if (goalsNote) state.draft.goalsNote = goalsNote.value;
         if (journal) state.draft.journal = journal.value;
         if (sleepUnload) state.draft.sleepUnload = sleepUnload.value;
@@ -3516,9 +3594,9 @@
             viewEl.innerHTML =
                 parkedHtml +
                 '<p class="kicker">A pause</p>' +
-                listenHeading("h1", "Nothing needs to be forced.", "morning-pause", "Nothing needs to be forced. Set both feet on the ground. Feel the next breath arrive and leave. You do not have to be ready in any particular way. When you are willing to take the next small step, continue.") +
+                listenHeading("h1", "Nothing needs to be forced.", "morning-pause", "Nothing needs to be forced. Set both feet down. Take one breath.") +
                 '<div class="card">' +
-                "<p>Set both feet on the ground. Feel the next breath arrive and leave. You do not have to be ready in any particular way. When you are willing to take the next small step, continue.</p>" +
+                "<p>Set both feet down. Take one breath.</p>" +
                 "</div>" +
                 '<button class="btn" type="button" data-action="continue-after-pause">Continue</button>' +
                 backToTodayButton();
@@ -3535,6 +3613,7 @@
                 '<div class="listen-row"><p class="quote">“' + escapeHtml(quote.text) + "”</p>" +
                 listenButton("morning-quote", quote.text) + "</div>" +
                 '<p class="quote-meta">' + escapeHtml(quote.author) + " · " + escapeHtml(quote.source) + "</p>" +
+                goDeeperHtml() +
                 "</div>" +
                 '<button class="btn" type="button" data-action="after-quote">Continue</button>' +
                 backToTodayButton();
@@ -3542,25 +3621,8 @@
         }
 
         if (state.morningStep === "dichotomy") {
-            viewEl.innerHTML =
-                parkedHtml +
-                '<p class="kicker">Dichotomy of control</p>' +
-                listenHeading("h1", "Three lines for today.", "morning-dichotomy", "Three lines for today. What is within my control? What is outside my control, to release? Where will I place my focus?") +
-                '<p class="lead">Tap a starter, write a note, or leave a line blank. Any of those is enough.</p>' +
-                '<form class="card" id="dichotomy-form">' +
-                '<p class="line-label">Within my control</p>' +
-                starterChipsHtml("control", MORNING_CHIPS.control, false) +
-                optionalNoteField("control", "control", state.draft.control) +
-                '<p class="line-label">Outside my control, to release</p>' +
-                starterChipsHtml("release", MORNING_CHIPS.release, false) +
-                optionalNoteField("release", "release", state.draft.release) +
-                '<p class="line-label">Where I will place my focus</p>' +
-                starterChipsHtml("focus", MORNING_CHIPS.focus, false) +
-                optionalNoteField("focus", "focus", state.draft.focus) +
-                '<button class="btn" type="submit">Continue</button>' +
-                "</form>" +
-                backToTodayButton();
-            return;
+            state.morningStep = "direction";
+            state.morningGoDeeper = true;
         }
 
         if (state.morningStep === "direction") {
@@ -3581,7 +3643,8 @@
                     }
                 }) +
                 '<label for="direction-text">Or write your own</label>' +
-                dictateField('<input id="direction-text" type="text" placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.directionCustom || "") + '">', "direction-text", "your direction") +
+                dictateField('<input id="direction-text" type="text" placeholder="Your own words" value="' + escapeHtml(state.draft.directionCustom || "") + '">', "direction-text", "your direction") +
+                (state.draft.ready === "not-yet" ? goDeeperHtml() : "") +
                 (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
                 '<button class="btn" type="button" data-action="save-direction">Continue</button>' +
                 "</div>" +
@@ -3593,11 +3656,9 @@
             var suggestions = MOVE_SUGGESTIONS[state.draft.direction] || DEFAULT_MOVE_SUGGESTIONS;
             viewEl.innerHTML =
                 parkedHtml +
-                '<p class="kicker">Concrete moves</p>' +
-                listenHeading("h1", "One or two things you will actually do.", "morning-moves", "One or two things you will actually do.") +
+                '<p class="kicker">Morning</p>' +
+                listenHeading("h1", "Today’s Moves", "morning-moves", "Today’s Moves") +
                 '<form class="card" id="moves-form">' +
-                "<h2>Today’s Moves</h2>" +
-                '<p class="hint">Tap a suggestion, or write your own.</p>' +
                 dropdownHtml({
                     id: "move-suggestions",
                     ariaLabel: "Move suggestions",
@@ -3612,9 +3673,9 @@
                     }
                 }) +
                 '<label for="move-1">First move</label>' +
-                dictateField('<input id="move-1" name="move1" type="text" required placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.move1 || "") + '">', "move-1", "the first move") +
+                dictateField('<input id="move-1" name="move1" type="text" required placeholder="First move" value="' + escapeHtml(state.draft.move1 || "") + '">', "move-1", "the first move") +
                 '<label for="move-2">Second move, if you want one</label>' +
-                dictateField('<input id="move-2" name="move2" type="text" placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.move2 || "") + '">', "move-2", "the second move") +
+                dictateField('<input id="move-2" name="move2" type="text" placeholder="Optional second" value="' + escapeHtml(state.draft.move2 || "") + '">', "move-2", "the second move") +
                 '<button class="btn" type="submit">Save this morning</button>' +
                 "</form>" +
                 backToTodayButton();
@@ -3660,7 +3721,7 @@
                 }
             }) +
             '<label for="midday-note">A short reflection</label>' +
-            dictateField('<textarea id="midday-note" name="note" placeholder="' + DICTATION_HINT + '">' + escapeHtml(state.draft.note || "") + "</textarea>", "midday-note", "this reflection") +
+            dictateField('<textarea id="midday-note" name="note" placeholder="A short note">' + escapeHtml(state.draft.note || "") + "</textarea>", "midday-note", "this reflection") +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<div class="reanchor">' +
             "<p><strong>Today’s direction.</strong> " + escapeHtml(morning.direction || "Not set yet.") + "</p>" +
@@ -3678,26 +3739,55 @@
         }).join(" · ");
     }
 
+    function goDeeperHtml() {
+        var open = Boolean(state.morningGoDeeper);
+        return '<div class="go-deeper">' +
+            '<button class="go-deeper-toggle" type="button" data-action="toggle-go-deeper" aria-expanded="' +
+            (open ? "true" : "false") + '">Go deeper</button>' +
+            (open
+                ? '<div class="go-deeper-panel" id="dichotomy-form">' +
+                    '<p class="line-label">Within my control</p>' +
+                    starterChipsHtml("control", MORNING_CHIPS.control, false) +
+                    optionalNoteField("control", "control", state.draft.control) +
+                    '<p class="line-label">Outside my control, to release</p>' +
+                    starterChipsHtml("release", MORNING_CHIPS.release, false) +
+                    optionalNoteField("release", "release", state.draft.release) +
+                    '<p class="line-label">Where I will place my focus</p>' +
+                    starterChipsHtml("focus", MORNING_CHIPS.focus, false) +
+                    optionalNoteField("focus", "focus", state.draft.focus) +
+                    "</div>"
+                : "") +
+            "</div>";
+    }
+
     function renderEvening() {
+        var day = getDay(todayKey());
+        var sleep = day.sleep || {};
+        var journal = state.draft.journal != null ? state.draft.journal : (sleep.journal || "");
+        var reflection = state.draft.reflection != null ? state.draft.reflection : eveningReflectionText(day.evening || {});
+        var sleepUnload = state.draft.sleepUnload != null ? state.draft.sleepUnload : (day.sleepUnload || "");
         viewEl.innerHTML =
             '<p class="kicker">Evening</p>' +
-            listenHeading("h1", "A short review, in the old manner.", "evening-prompt", "A short review, in the old manner. What did you do well? Where did it get hard? What would help next time? What would you repeat?") +
-            '<p class="lead">Tap what fits, add a note if you want, or leave a line blank.</p>' +
-            '<form class="card" id="evening-form">' +
+            listenHeading("h1", "Evening Wind-Down", "evening-prompt", "Evening Wind-Down. What went well, and what would you repeat?") +
+            '<form id="evening-form">' +
+            '<div class="card sleep-section">' +
             "<h2>Mood &amp; energy</h2>" +
             moodEnergyHtml("evening") +
-            '<label for="did-well">What you did well</label>' +
-            starterChipsHtml("didWell", EVENING_CHIPS.didWell, false) +
-            optionalNoteField("did-well", "didWell", state.draft.didWell) +
-            '<label for="slipped">Where it got hard</label>' +
-            starterChipsHtml("slipped", EVENING_CHIPS.slipped, true) +
-            optionalNoteField("slipped", "slipped", state.draft.slipped) +
-            '<label for="help-next">What would help next time?</label>' +
-            optionalNoteField("help-next", "helpNext", state.draft.helpNext) +
-            '<label for="repeat">What you’d repeat</label>' +
-            starterChipsHtml("repeat", EVENING_CHIPS.repeat, false) +
-            optionalNoteField("repeat", "repeat", state.draft.repeat) +
-            '<button class="btn" type="submit">Save this evening</button>' +
+            "</div>" +
+            '<div class="card sleep-section">' +
+            '<label for="evening-reflection">What went well, and what would you repeat?</label>' +
+            dictateField('<textarea id="evening-reflection" name="reflection" placeholder="What went well?">' + escapeHtml(reflection) + "</textarea>", "evening-reflection", "this reflection") +
+            "</div>" +
+            '<div class="card sleep-section">' +
+            "<h2>Journal</h2>" +
+            dictateField('<textarea id="evening-journal" class="sleep-journal" name="journal" placeholder="What stayed with you today?">' + escapeHtml(journal) + "</textarea>", "evening-journal", "the journal") +
+            "</div>" +
+            '<div class="card sleep-section">' +
+            '<h2 id="sleep-unload-heading">Clear your mind for tomorrow</h2>' +
+            '<p class="sleep-unload-help">Park it here. It\'ll be waiting tomorrow morning.</p>' +
+            dictateField('<textarea id="sleep-unload" class="sleep-unload" name="sleepUnload" aria-labelledby="sleep-unload-heading" placeholder="Park it here">' + escapeHtml(sleepUnload) + "</textarea>", "sleep-unload", "what you want to park for tomorrow") +
+            '<button class="btn" type="submit">Save evening</button>' +
+            "</div>" +
             "</form>" +
             backToTodayButton();
     }
@@ -3710,60 +3800,17 @@
 
     function captureSleepDraft() {
         var goalsNote = document.getElementById("sleep-goals-note");
-        var journal = document.getElementById("sleep-journal");
+        var journal = document.getElementById("sleep-journal") || document.getElementById("evening-journal");
         var sleepUnload = document.getElementById("sleep-unload");
+        var reflection = document.getElementById("evening-reflection");
         if (goalsNote) state.draft.goalsNote = goalsNote.value;
         if (journal) state.draft.journal = journal.value;
         if (sleepUnload) state.draft.sleepUnload = sleepUnload.value;
+        if (reflection) state.draft.reflection = reflection.value;
     }
 
     function renderSleep() {
-        var key = todayKey();
-        var day = getDay(key);
-        var morning = day.morning || {};
-        var sleep = day.sleep || {};
-        var goalsNote = state.draft.goalsNote != null ? state.draft.goalsNote : (sleep.goalsNote || "");
-        var journal = state.draft.journal != null ? state.draft.journal : (sleep.journal || "");
-        var sleepUnload = state.draft.sleepUnload != null ? state.draft.sleepUnload : (day.sleepUnload || "");
-        var reviewHtml = "";
-
-        if (morningGoalsLogged(morning)) {
-            reviewHtml =
-                (morning.direction ? "<p><strong>Direction.</strong> " + escapeHtml(morning.direction) + "</p>" : "") +
-                (morning.moves && morning.moves.length
-                    ? '<div class="sleep-moves">' + morning.moves.map(function (move, index) {
-                        return '<label class="move' + (move.done ? " done" : "") + '">' +
-                            '<input type="checkbox" data-move="' + index + '"' + (move.done ? " checked" : "") + ">" +
-                            "<span>" + escapeHtml(move.text) + "</span></label>";
-                    }).join("") + "</div>"
-                    : "");
-        } else {
-            reviewHtml = '<p class="gentle-note">No morning goals were logged today — you can still reflect below.</p>';
-        }
-
-        viewEl.innerHTML =
-            '<p class="kicker">Reflections Before Sleep</p>' +
-            listenHeading("h1", "Set down the day before you rest.", "sleep-prompt", "Set down the day before you rest. How did you show up for your morning goals? What stayed with you, what are you grateful for, and what are you ready to let go of tonight?") +
-            '<form id="sleep-form">' +
-            '<div class="card sleep-section">' +
-            "<h2>Morning Goals &amp; Moves Review</h2>" +
-            reviewHtml +
-            '<label for="sleep-goals-note">How did you show up for your morning goals?</label>' +
-            dictateField('<textarea id="sleep-goals-note" name="goalsNote" placeholder="' + DICTATION_HINT + '">' + escapeHtml(goalsNote) + "</textarea>", "sleep-goals-note", "your morning goals reflection") +
-            "</div>" +
-            '<div class="card sleep-section">' +
-            "<h2>Bedtime Journal</h2>" +
-            '<label for="sleep-journal">Journal before sleep</label>' +
-            dictateField('<textarea id="sleep-journal" class="sleep-journal" name="journal" placeholder="Type or tap the mic to speak. Reflect on the day — what stayed with you, what you’re grateful for, and what you’re ready to let go of tonight...">' + escapeHtml(journal) + "</textarea>", "sleep-journal", "the bedtime journal") +
-            "</div>" +
-            '<div class="card sleep-section">' +
-            '<h2 id="sleep-unload-heading">Clear your mind for tomorrow</h2>' +
-            '<p class="sleep-unload-help">Park anything still spinning in your head so you can let it go tonight. It will wait for you tomorrow morning.</p>' +
-            dictateField('<textarea id="sleep-unload" class="sleep-unload" name="sleepUnload" aria-labelledby="sleep-unload-heading" placeholder="' + DICTATION_HINT + '">' + escapeHtml(sleepUnload) + "</textarea>", "sleep-unload", "what you want to park for tomorrow") +
-            '<button class="btn" type="submit">Save bedtime reflection</button>' +
-            "</div>" +
-            "</form>" +
-            backToTodayButton();
+        renderEvening();
     }
 
     function firstUncheckedMove(morning) {
@@ -4125,8 +4172,7 @@
                     '" aria-selected="' + (selected ? "true" : "false") + '">' +
                     BREATH_MODES[id].label + "</button>";
             }).join("") +
-            "</div>" +
-            '<p class="breath-mode-copy" id="breath-mode-copy">' + escapeHtml(mode.subtitle) + "</p>";
+            "</div>";
     }
 
     function breathActionHtml() {
@@ -4150,7 +4196,6 @@
         viewEl.innerHTML =
             '<p class="kicker">Reset</p>' +
             "<h1>One quiet minute.</h1>" +
-            '<p class="lead">Nothing to solve yet. Breathe, remember the line, then take one small next move.</p>' +
             '<div class="card reset-flow">' +
             '<div class="listen-row"><h2>Breathing</h2>' + listenButton("reset-breath", breathCue()) + "</div>" +
             breathModeToggleHtml() +
@@ -4173,15 +4218,16 @@
             "<h2>Today’s direction</h2>" +
             "<p>" + escapeHtml(morning.direction || "If you have not chosen a direction yet, choose one small way to be steady for the next hour.") + "</p>" +
             "</div>" +
+            currentFocusHtml({ interactive: false, omitEmpty: true }) +
             '<div class="card">' +
             '<div class="listen-row"><h2>One small next move</h2>' + listenButton("reset-grounding", GROUNDING_CUE) + "</div>" +
             (nextMove
                 ? '<p class="next-move"><strong>From today’s moves.</strong> ' + escapeHtml(nextMove.text) + "</p>"
-                : '<p class="gentle-note">No open move is waiting. Choose a two-minute grounding move below.</p>') +
+                : "") +
             dropdownHtml({
                 id: "grounding",
                 ariaLabel: "Grounding move",
-                placeholder: "Choose an option…",
+                placeholder: "Choose a grounding move.",
                 options: stringOptions(GROUNDING_MOVES),
                 selected: state.resetGrounding || "",
                 multi: false,
@@ -4208,15 +4254,10 @@
 
         viewEl.innerHTML =
             '<p class="kicker">Past days</p>' +
-            "<h1>A quiet log for coaching.</h1>" +
-            '<p class="lead">' + (cloudConfigured()
-                ? "Bring patterns, not perfection, to your sessions with Ben."
-                : "These notes stay on this device. Bring patterns, not perfection, to your sessions with Ben.") + "</p>" +
+            "<h1>History</h1>" +
             '<div class="card weekly-banner">' +
-            "<h2>Weekly Summary</h2>" +
             "<p>Last 7 days · " + summary.shown + " of 7 days shown up</p>" +
             '<button class="btn" type="button" data-action="open-weekly">Weekly Summary</button>' +
-            '<button class="btn secondary" type="button" data-action="export-weekly">Export Weekly Summary</button>' +
             "</div>" +
             (items.length ? items.map(function (key) {
                 var day = days[key];
@@ -4225,10 +4266,9 @@
                 var morningMood = moodEnergySummary(day.morning);
                 if (morningMood) bits.push(morningMood);
                 if (day.morning && day.morning.movesSavedAt) bits.push("Moves saved · " + formatClock(day.morning.movesSavedAt));
-                if (day.evening && day.evening.complete) bits.push("Evening review saved");
+                if ((day.evening && day.evening.complete) || (day.sleep && day.sleep.complete)) bits.push("Evening wind-down saved");
                 var eveningMood = moodEnergySummary(day.evening);
                 if (eveningMood) bits.push("Evening " + eveningMood);
-                if (day.sleep && day.sleep.complete) bits.push("Bedtime reflection saved");
                 if (sleepUnloadText(day)) bits.push("Parked for tomorrow");
                 return '<button class="history-item" type="button" data-history="' + key + '">' +
                     "<strong>" + escapeHtml(formatLongDate(key)) + "</strong>" +
@@ -4263,15 +4303,15 @@
             (morning.moves ? "<p><strong>Moves.</strong> " + escapeHtml(movesSummary(morning.moves)) + (morning.movesSavedAt ? " · Saved " + escapeHtml(formatClock(morning.movesSavedAt)) : "") + "</p>" : "") +
             (morning.quote ? "<p><strong>Quote.</strong> “" + escapeHtml(morning.quote.text) + "” — " + escapeHtml(morning.quote.author) + "</p>" : "") +
             (midday.complete ? "<p><strong>Midday.</strong> " + escapeHtml(midday.mind === "chosen" ? "Chosen" : "Autopilot") + (midday.note ? " — " + escapeHtml(midday.note) : "") + "</p>" : "") +
-            (evening.complete ? (eveningMood ? "<p><strong>Evening mood &amp; energy.</strong> " + escapeHtml(eveningMood) + "</p>" : "") +
-                optionalHistoryLine("Did well", evening.didWell) +
+            ((evening.complete || sleep.complete) ? (eveningMood ? "<p><strong>Evening mood &amp; energy.</strong> " + escapeHtml(eveningMood) + "</p>" : "") +
+                optionalHistoryLine("What went well, and what would you repeat?", evening.reflection) +
+                (!evening.reflection ? optionalHistoryLine("Did well", evening.didWell) : "") +
                 optionalHistoryLine("Where it got hard", evening.slipped) +
                 optionalHistoryLine("What would help next time", evening.helpNext) +
-                optionalHistoryLine("Repeat", evening.repeat) +
-                (!evening.didWell && !evening.slipped && !evening.repeat && !evening.helpNext && !eveningMood ? "<p><strong>Evening.</strong> Review saved</p>" : "") : "") +
-            (sleep.complete ? "<p><strong>Reflections Before Sleep.</strong> Bedtime reflection saved" + (sleep.savedAt ? " · " + escapeHtml(formatClock(sleep.savedAt)) : "") + "</p>" +
+                (!evening.reflection ? optionalHistoryLine("Repeat", evening.repeat) : "") +
                 (sleep.goalsNote ? "<p class=\"history-note\"><strong>Morning goals.</strong> " + escapeHtml(sleep.goalsNote) + "</p>" : "") +
-                (sleep.journal ? "<p class=\"history-note\"><strong>Journal before sleep.</strong> " + escapeHtml(sleep.journal) + "</p>" : "") : "") +
+                (sleep.journal ? "<p class=\"history-note\"><strong>Journal.</strong> " + escapeHtml(sleep.journal) + "</p>" : "") +
+                (!evening.reflection && !evening.didWell && !evening.slipped && !evening.repeat && !evening.helpNext && !eveningMood && !sleep.journal ? "<p><strong>Evening.</strong> Wind-down saved</p>" : "") : "") +
             (sleepUnloadText(day) ? "<p class=\"history-note\"><strong>Parked for tomorrow.</strong> " + escapeHtml(sleepUnloadText(day)) + "</p>" : "") +
             "</div>" +
             '<button class="btn secondary" type="button" data-nav="history">Back to history</button>';
@@ -4305,7 +4345,7 @@
         viewEl.innerHTML =
             '<p class="kicker">Your values</p>' +
             "<h1>The ground you chose.</h1>" +
-            '<p class="lead">Update these whenever the work asks for a different emphasis. Three to eight is enough.</p>' +
+            '<p class="lead">Choose 3–8.</p>' +
             '<div class="card">' +
             dropdownHtml({
                 id: "profile-values",
@@ -4471,7 +4511,6 @@
         return '<div class="card private-card">' +
             '<div class="private-head">' +
             '<p class="private-kicker">Private from Ben</p>' +
-            '<span class="private-pill">Just for you</span>' +
             "</div>" +
             items +
             "</div>";
@@ -4482,9 +4521,7 @@
         html = html.replace("From Ben · Today's 60-Second Guidance", "Today’s Message from Ben");
         html = html.replace("From Ben · Video", "Today’s Message from Ben · Video");
         html = html.replace("From Ben · Audio", "Today’s Message from Ben · Audio");
-        if (isBenCoach()) {
-            html += '<button class="btn ghost home-admin-link" type="button" data-action="open-admin">Administrator</button>';
-        }
+        html = html.replace('class="card guidance-card"', 'class="card guidance-card" id="todays-message"');
         return html;
     }
 
@@ -4496,8 +4533,7 @@
         }).join("");
         return '<form class="circle-composer" id="circle-form">' +
             '<div class="circle-cats" role="group" aria-label="Post category">' + cats + "</div>" +
-            '<label for="circle-body">Share a short note</label>' +
-            '<textarea id="circle-body" maxlength="600" placeholder="Encourage someone, share a quote, or offer a suggestion.">' +
+            '<textarea id="circle-body" maxlength="600" placeholder="Share encouragement, a quote, or a tip..." aria-label="Share a note with the Circle">' +
             escapeHtml(state.circleBody || "") + "</textarea>" +
             '<p class="circle-privacy">Posted with your first name only.</p>' +
             '<button class="btn" type="submit"' + (state.circleBusy ? " disabled" : "") + ">" +
@@ -4552,17 +4588,15 @@
         var firstName = firstNameOf(profile && profile.name);
         viewEl.innerHTML =
             '<div class="card home-hero">' +
-            '<p class="kicker">Altiora Companion</p>' +
             "<h1>" + greetingForHour() + ", " + escapeHtml(firstName) + "</h1>" +
             '<p class="home-date">' + escapeHtml(formatHomeDate(new Date())) + "</p>" +
-            '<p class="lead">Your daily space for clarity, steady habits, and community.</p>' +
+            currentFocusHtml() +
             '<button class="btn" type="button" data-nav="today">Begin the Day →</button>' +
             "</div>" +
             privateNoteCardHtml() +
             homepageGuidanceHtml() +
             '<div class="card circle-card">' +
             "<h2>Companion Circle</h2>" +
-            '<p class="lead">Encourage one another — quotes, reflections, advice, and suggestions.</p>' +
             circleComposerHtml() +
             circleFiltersHtml() +
             circleFeedHtml() +
@@ -4792,8 +4826,7 @@
         else if (state.screen === "today") renderToday(profile);
         else if (state.screen === "morning") renderMorning(profile);
         else if (state.screen === "midday") renderMidday();
-        else if (state.screen === "evening") renderEvening();
-        else if (state.screen === "sleep") renderSleep();
+        else if (state.screen === "evening" || state.screen === "sleep") renderEvening();
         else if (state.screen === "reset") renderReset(profile);
         else if (state.screen === "goals") renderGoals();
         else if (state.screen === "history") renderHistory();
@@ -4807,6 +4840,10 @@
         }
         if (state.screen === "today" || state.screen === "home") bindLiveGuidanceMedia();
         paintDropdownUi();
+        if (state.screen === "home" && state.highlightHomeMessage) {
+            state.highlightHomeMessage = false;
+            scrollToHomeMessage();
+        }
     }
 
     function toggleValue(value) {
@@ -4946,17 +4983,14 @@
 
         if (form.id === "dichotomy-form") {
             event.preventDefault();
-            state.draft.control = form.control.value.trim();
-            state.draft.release = form.release.value.trim();
-            state.draft.focus = form.focus.value.trim();
-            state.morningStep = "direction";
+            captureVisibleDraft();
             persistFlowDraft("morning", morningDraftPayload());
-            render();
             return;
         }
 
         if (form.id === "moves-form") {
             event.preventDefault();
+            captureVisibleDraft();
             var moves = [{ text: form.move1.value.trim(), done: false }];
             if (form.move2.value.trim()) {
                 moves.push({ text: form.move2.value.trim(), done: false });
@@ -5006,46 +5040,34 @@
             return;
         }
 
-        if (form.id === "evening-form") {
+        if (form.id === "evening-form" || form.id === "sleep-form") {
             event.preventDefault();
+            captureVisibleDraft();
             var eveningKey = todayKey();
             var eveningDay = getDay(eveningKey);
+            var previousEvening = eveningDay.evening || {};
+            var previousSleep = eveningDay.sleep || {};
+            var reflection = String((form.reflection && form.reflection.value) || state.draft.reflection || "").trim();
+            var journal = String((form.journal && form.journal.value) || state.draft.journal || "").trim();
             eveningDay.evening = stampSection({
                 complete: true,
-                didWell: form.didWell.value.trim(),
-                slipped: form.slipped.value.trim(),
-                repeat: form.repeat.value.trim(),
-                helpNext: form.helpNext.value.trim(),
+                reflection: reflection,
+                didWell: reflection || previousEvening.didWell || "",
+                slipped: previousEvening.slipped || "",
+                repeat: previousEvening.repeat || "",
+                helpNext: previousEvening.helpNext || "",
                 mood: state.draft.mood || "",
                 energy: state.draft.energy || ""
             });
-            saveDay(eveningKey, eveningDay);
-            clearFlowDraft("evening");
-            state.draft = {};
-            setScreen("today");
-            return;
-        }
-
-        if (form.id === "sleep-form") {
-            event.preventDefault();
-            var sleepKey = todayKey();
-            var sleepDay = getDay(sleepKey);
-            var sleepMoves = form.querySelectorAll("[data-move]");
-            Array.prototype.forEach.call(sleepMoves, function (input) {
-                var index = Number(input.getAttribute("data-move"));
-                if (sleepDay.morning && sleepDay.morning.moves && sleepDay.morning.moves[index]) {
-                    sleepDay.morning.moves[index].done = Boolean(input.checked);
-                }
-            });
-            if (sleepDay.morning) stampSection(sleepDay.morning);
-            sleepDay.sleep = stampSection({
+            eveningDay.sleep = stampSection({
                 complete: true,
                 savedAt: Date.now(),
-                goalsNote: form.goalsNote.value.trim(),
-                journal: form.journal.value.trim()
+                goalsNote: previousSleep.goalsNote || state.draft.goalsNote || "",
+                journal: journal
             });
-            sleepDay.sleepUnload = form.sleepUnload ? form.sleepUnload.value.trim() : String(sleepDay.sleepUnload || "").trim();
-            saveDay(sleepKey, sleepDay);
+            eveningDay.sleepUnload = form.sleepUnload ? form.sleepUnload.value.trim() : String(state.draft.sleepUnload || eveningDay.sleepUnload || "").trim();
+            saveDay(eveningKey, eveningDay);
+            clearFlowDraft("evening");
             clearFlowDraft("sleep");
             state.draft = {};
             setScreen("today");
@@ -5386,10 +5408,27 @@
             } else if (action === "open-monthly-focus") {
                 state.goalLevel = "monthly";
                 setScreen("goals");
+            } else if (action === "open-current-focus") {
+                var primary = getPrimaryGoal();
+                state.goalLevel = primary && primary.level ? primary.level : "monthly";
+                setScreen("goals");
             } else if (action === "open-weekly") {
                 setScreen("history-weekly");
             } else if (action === "export-weekly") {
                 setScreen("history-weekly");
+            } else if (action === "toggle-backup") {
+                state.backupOpen = !state.backupOpen;
+                render();
+            } else if (action === "toggle-go-deeper") {
+                captureVisibleDraft();
+                state.morningGoDeeper = !state.morningGoDeeper;
+                persistFlowDraft("morning", morningDraftPayload());
+                render();
+            } else if (action === "open-home-message") {
+                persistCurrentDraft();
+                state.draft = {};
+                state.highlightHomeMessage = true;
+                setScreen("home", { highlightMessage: true });
             } else if (action === "copy-weekly") {
                 copyWeeklySummary();
             } else if (action === "download-weekly") {
@@ -5480,10 +5519,12 @@
                 persistFlowDraft("morning", morningDraftPayload());
                 render();
             } else if (action === "continue-after-pause" || action === "after-quote") {
-                state.morningStep = "dichotomy";
+                captureVisibleDraft();
+                state.morningStep = "direction";
                 persistFlowDraft("morning", morningDraftPayload());
                 render();
             } else if (action === "save-direction") {
+                captureVisibleDraft();
                 var custom = document.getElementById("direction-text").value.trim();
                 var direction = custom || state.draft.direction;
                 if (!direction) {
@@ -5513,27 +5554,13 @@
                 } else {
                     restoreMorningDraft();
                 }
-            } else if (flow === "evening") {
+            } else if (flow === "evening" || flow === "sleep") {
                 restoreEveningDraft();
+                flow = "evening";
             } else if (flow === "midday") {
                 var middayDraft = getDraftStore().midday;
                 var existingMidday = getDay(todayKey()).midday;
                 state.draft = middayDraft || (existingMidday && existingMidday.complete ? { mind: existingMidday.mind, note: existingMidday.note || "" } : {});
-            } else if (flow === "sleep") {
-                var sleepDraft = getDraftStore().sleep;
-                var existingSleep = getDay(todayKey()).sleep;
-                var existingUnload = getDay(todayKey()).sleepUnload || "";
-                if (sleepDraft) {
-                    state.draft.goalsNote = sleepDraft.goalsNote || "";
-                    state.draft.journal = sleepDraft.journal || "";
-                    state.draft.sleepUnload = sleepDraft.sleepUnload != null ? sleepDraft.sleepUnload : existingUnload;
-                } else if (existingSleep && existingSleep.complete) {
-                    state.draft.goalsNote = existingSleep.goalsNote || "";
-                    state.draft.journal = existingSleep.journal || "";
-                    state.draft.sleepUnload = existingUnload;
-                } else if (existingUnload) {
-                    state.draft.sleepUnload = existingUnload;
-                }
             }
             setScreen(flow);
             return;
@@ -5711,7 +5738,7 @@
             return;
         }
         if (!input.matches("[data-move]")) return;
-        if (state.screen === "sleep") captureSleepDraft();
+        if (state.screen === "sleep" || state.screen === "evening") captureSleepDraft();
         var key = todayKey();
         var day = getDay(key);
         if (!day.morning || !day.morning.moves) return;
@@ -5743,6 +5770,15 @@
     window.addEventListener("focus", function () {
         handleDayRollover();
     });
+    window.addEventListener("hashchange", function () {
+        if (!canOpenToday()) return;
+        var hash = String(window.location.hash || "").replace(/^#/, "").toLowerCase();
+        if (hash === "sleep" || hash === "evening") {
+            persistCurrentDraft();
+            restoreEveningDraft();
+            setScreen("evening");
+        }
+    });
     window.addEventListener("beforeunload", persistCurrentDraft);
 
     if (window.AltioraCloud && typeof window.AltioraCloud.onStatus === "function") {
@@ -5759,7 +5795,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=26", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=28", { scope: "./" }).catch(function () {});
         });
     }
 
@@ -5767,6 +5803,11 @@
     if (session && findClient(session.email, session.code)) {
         var profile = getProfile();
         state.screen = profile && profile.onboarded ? "home" : "onboarding";
+        var hash = String(window.location.hash || "").replace(/^#/, "").toLowerCase();
+        if (profile && profile.onboarded && (hash === "sleep" || hash === "evening")) {
+            restoreEveningDraft();
+            state.screen = "evening";
+        }
     }
     handleDayRollover();
     render();
