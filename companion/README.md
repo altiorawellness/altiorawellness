@@ -7,7 +7,8 @@ Daily client companion for active Altiora Wellness coaching clients.
 - Quote bank: `companion/quotes.js`
 - Daily 60-second guidance from Ben: `companion/guidance.js`
 - After sign-in, members land on the Homepage with Ben’s daily community message, optional private notes, and the Companion Circle board.
-- Ben can publish a live audio or video clip from the Administrator screen; members see that clip on the Homepage and Today when one is published. Private 1-on-1 messages can also be sent from Administrator.
+- Ben can publish a live audio or video clip from the Administrator screen; members see that clip on the Homepage. Today links to that message. Private 1-on-1 messages can also be sent from Administrator.
+- Evening and bedtime reflection now share one Evening Wind-Down. Old `#sleep` links still open that same view.
 - Phase 2 adds a Weekly Summary in History, a Goals tab (daily, monthly, yearly, lifetime), a current-month calendar with Google Calendar and `.ics` export, and optional Listen read-outs. All of this stays on-device in `localStorage`.
 - History can download a weekly `.txt` summary and export or restore a full `.json` backup.
 - Cross-device sync lives in `cloud-config.js`, `cloud-sync.js`, and `supabase-schema.sql`. The live site uses the public Supabase project URL and anon key in `cloud-config.js`.
