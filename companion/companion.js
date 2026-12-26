@@ -5715,6 +5715,15 @@
     window.addEventListener("focus", function () {
         handleDayRollover();
     });
+    window.addEventListener("hashchange", function () {
+        if (!canOpenToday()) return;
+        var hash = String(window.location.hash || "").replace(/^#/, "").toLowerCase();
+        if (hash === "sleep" || hash === "evening") {
+            persistCurrentDraft();
+            restoreEveningDraft();
+            setScreen("evening");
+        }
+    });
     window.addEventListener("beforeunload", persistCurrentDraft);
 
     if (window.AltioraCloud && typeof window.AltioraCloud.onStatus === "function") {
