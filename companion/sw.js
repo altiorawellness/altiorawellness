@@ -3,17 +3,17 @@
    Network-first with cache: "no-cache" revalidates GitHub Pages files
    when online, so access-code updates are not stuck behind a 10-minute HTTP cache. */
 
-const CACHE = "altiora-companion-v28";
+const CACHE = "altiora-companion-v29";
 const PRECACHE = [
   "/companion/",
   "/companion/index.html",
-  "/companion/companion.css?v=28",
-  "/companion/companion.js?v=28",
-  "/companion/guidance.js?v=28",
-  "/companion/cloud-config.js?v=28",
-  "/companion/cloud-sync.js?v=28",
-  "/companion/clients.js?v=28",
-  "/companion/quotes.js?v=28",
+  "/companion/companion.css?v=29",
+  "/companion/companion.js?v=29",
+  "/companion/guidance.js?v=29",
+  "/companion/cloud-config.js?v=29",
+  "/companion/cloud-sync.js?v=29",
+  "/companion/clients.js?v=29",
+  "/companion/quotes.js?v=29",
   "/companion/manifest.webmanifest?v=5",
   "/companion/icon-192.png?v=4",
   "/companion/icon-512.png?v=4",
