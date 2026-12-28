@@ -1025,11 +1025,11 @@
             '<p class="lead">Enter the details Ben shared with you.</p>' +
             '<form class="card" id="gate-form">' +
             '<label for="name">Name</label>' +
-            '<input id="name" name="name" type="text" autocomplete="name" required value="' + escapeHtml(name) + '">' +
+            '<input id="name" name="name" type="text" autocomplete="name" autocapitalize="words" required value="' + escapeHtml(name) + '">' +
             '<label for="email">Email</label>' +
-            '<input id="email" name="email" type="email" autocomplete="email" required value="' + escapeHtml(email) + '">' +
+            '<input id="email" name="email" type="email" autocomplete="email" spellcheck="false" autocorrect="off" autocapitalize="off" required value="' + escapeHtml(email) + '">' +
             '<label for="code">Access code</label>' +
-            '<input id="code" name="code" type="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" required value="' + escapeHtml(code) + '">' +
+            '<input id="code" name="code" type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" required value="' + escapeHtml(code) + '">' +
             '<label class="remember-row"><input type="checkbox" id="remember-me" name="rememberMe"' + (rememberChecked ? " checked" : "") + "> Remember me on this device</label>" +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<button class="btn" type="submit">Enter</button>' +
@@ -1618,9 +1618,9 @@
             adminLivePreviewHtml() +
             adminMediaRowHtml("community") +
             '<div class="card admin-card">' +
-            '<input id="guidance-clip-title" type="text" maxlength="80" placeholder="Optional title" value="' +
+            '<input id="guidance-clip-title" type="text" spellcheck="true" autocorrect="on" autocapitalize="sentences" maxlength="80" placeholder="Optional title" value="' +
             escapeHtml(state.guidanceUploadTitle || "") + '">' +
-            '<input id="guidance-clip-note" type="text" maxlength="140" placeholder="Optional note" value="' +
+            '<input id="guidance-clip-note" type="text" spellcheck="true" autocorrect="on" autocapitalize="sentences" maxlength="140" placeholder="Optional note" value="' +
             escapeHtml(state.guidanceUploadNote || "") + '">' +
             '<button class="btn" type="button" data-action="publish-guidance-clip"' +
             (state.guidanceUploadBusy ? " disabled" : "") + ">" +
@@ -1674,10 +1674,10 @@
             '<label for="private-recipient">Recipient</label>' +
             '<select id="private-recipient">' + privateRecipientOptionsHtml() + "</select>" +
             '<label for="private-title">Optional title</label>' +
-            '<input id="private-title" type="text" maxlength="120" value="' +
+            '<input id="private-title" type="text" spellcheck="true" autocorrect="on" autocapitalize="sentences" maxlength="120" value="' +
             escapeHtml(state.privateTitle || "") + '">' +
             '<label for="private-body">Message</label>' +
-            '<textarea id="private-body" maxlength="1000" placeholder="Write a private note…">' +
+            '<textarea id="private-body" spellcheck="true" autocorrect="on" autocapitalize="sentences" maxlength="1000" placeholder="Write a private note…">' +
             escapeHtml(state.privateBody || "") + "</textarea>" +
             "</div>" +
             adminMediaRowHtml("private") +
@@ -3101,11 +3101,11 @@
             }).join("") : '<p class="gentle-note">No plans or reminders on this date yet.</p>') +
             '<form id="plan-form">' +
             '<label for="plan-title">' + (editing ? "Edit plan or reminder" : "Add a plan or reminder") + "</label>" +
-            '<input id="plan-title" name="title" type="text" required placeholder="Title" value="' + escapeHtml(draft.title || "") + '">' +
+            '<input id="plan-title" name="title" type="text" spellcheck="true" autocorrect="on" autocapitalize="sentences" required placeholder="Title" value="' + escapeHtml(draft.title || "") + '">' +
             '<label for="plan-time">Optional time</label>' +
             '<input id="plan-time" name="time" type="time" value="' + escapeHtml(draft.time || "") + '">' +
             '<label for="plan-note">Optional note</label>' +
-            dictateField('<textarea id="plan-note" name="note" placeholder="Optional note">' + escapeHtml(draft.note || "") + "</textarea>", "plan-note", "the plan note") +
+            dictateField('<textarea id="plan-note" name="note" spellcheck="true" autocorrect="on" autocapitalize="sentences" placeholder="Optional note">' + escapeHtml(draft.note || "") + "</textarea>", "plan-note", "the plan note") +
             '<button class="btn" type="submit">' + (editing ? "Save plan" : "Add to this date") + "</button>" +
             (editing ? '<button class="btn secondary" type="button" data-action="cancel-plan-edit">Cancel</button>' : "") +
             "</form></div>";
@@ -3166,7 +3166,7 @@
                     return 'data-goal-starter="' + escapeHtml(opt.value) + '"';
                 }
             }) +
-            dictateField('<input id="goal-text" name="text" type="text" required placeholder="Your intention" value="' + escapeHtml(draft.text || "") + '">', "goal-text", "this intention") +
+            dictateField('<input id="goal-text" name="text" type="text" spellcheck="true" autocorrect="on" autocapitalize="sentences" required placeholder="Your intention" value="' + escapeHtml(draft.text || "") + '">', "goal-text", "this intention") +
             (level === "monthly" || level === "daily"
                 ? '<label for="goal-date">Optional target date</label><input id="goal-date" name="targetDate" type="date" value="' + escapeHtml(draft.targetDate || "") + '">'
                 : "") +
@@ -3296,7 +3296,7 @@
 
     function optionalNoteField(id, name, value) {
         return dictateField(
-            '<textarea id="' + id + '" name="' + name + '" placeholder="Optional note">' + escapeHtml(value || "") + "</textarea>",
+            '<textarea id="' + id + '" name="' + name + '" spellcheck="true" autocorrect="on" autocapitalize="sentences" placeholder="Optional note">' + escapeHtml(value || "") + "</textarea>",
             id,
             "this note"
         );
@@ -3638,7 +3638,7 @@
                     }
                 }) +
                 '<label for="direction-text">Or write your own</label>' +
-                dictateField('<input id="direction-text" type="text" placeholder="Your own words" value="' + escapeHtml(state.draft.directionCustom || "") + '">', "direction-text", "your direction") +
+                dictateField('<input id="direction-text" type="text" spellcheck="true" autocorrect="on" autocapitalize="sentences" placeholder="Your own words" value="' + escapeHtml(state.draft.directionCustom || "") + '">', "direction-text", "your direction") +
                 (state.draft.ready === "not-yet" ? goDeeperHtml() : "") +
                 (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
                 '<button class="btn" type="button" data-action="save-direction">Continue</button>' +
@@ -3668,9 +3668,9 @@
                     }
                 }) +
                 '<label for="move-1">First move</label>' +
-                dictateField('<input id="move-1" name="move1" type="text" required placeholder="First move" value="' + escapeHtml(state.draft.move1 || "") + '">', "move-1", "the first move") +
+                dictateField('<input id="move-1" name="move1" type="text" spellcheck="true" autocorrect="on" autocapitalize="sentences" required placeholder="First move" value="' + escapeHtml(state.draft.move1 || "") + '">', "move-1", "the first move") +
                 '<label for="move-2">Second move, if you want one</label>' +
-                dictateField('<input id="move-2" name="move2" type="text" placeholder="Optional second" value="' + escapeHtml(state.draft.move2 || "") + '">', "move-2", "the second move") +
+                dictateField('<input id="move-2" name="move2" type="text" spellcheck="true" autocorrect="on" autocapitalize="sentences" placeholder="Optional second" value="' + escapeHtml(state.draft.move2 || "") + '">', "move-2", "the second move") +
                 '<button class="btn" type="submit">Save this morning</button>' +
                 "</form>" +
                 backToTodayButton();
@@ -3716,7 +3716,7 @@
                 }
             }) +
             '<label for="midday-note">A short reflection</label>' +
-            dictateField('<textarea id="midday-note" name="note" placeholder="A short note">' + escapeHtml(state.draft.note || "") + "</textarea>", "midday-note", "this reflection") +
+            dictateField('<textarea id="midday-note" name="note" spellcheck="true" autocorrect="on" autocapitalize="sentences" placeholder="A short note">' + escapeHtml(state.draft.note || "") + "</textarea>", "midday-note", "this reflection") +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<div class="reanchor">' +
             "<p><strong>Today’s direction.</strong> " + escapeHtml(morning.direction || "Not set yet.") + "</p>" +
@@ -3771,16 +3771,16 @@
             "</div>" +
             '<div class="card sleep-section">' +
             '<label for="evening-reflection">What went well, and what would you repeat?</label>' +
-            dictateField('<textarea id="evening-reflection" name="reflection" placeholder="What went well?">' + escapeHtml(reflection) + "</textarea>", "evening-reflection", "this reflection") +
+            dictateField('<textarea id="evening-reflection" name="reflection" spellcheck="true" autocorrect="on" autocapitalize="sentences" placeholder="What went well?">' + escapeHtml(reflection) + "</textarea>", "evening-reflection", "this reflection") +
             "</div>" +
             '<div class="card sleep-section">' +
             "<h2>Journal</h2>" +
-            dictateField('<textarea id="evening-journal" class="sleep-journal" name="journal" placeholder="What stayed with you today?">' + escapeHtml(journal) + "</textarea>", "evening-journal", "the journal") +
+            dictateField('<textarea id="evening-journal" class="sleep-journal" name="journal" spellcheck="true" autocorrect="on" autocapitalize="sentences" placeholder="What stayed with you today?">' + escapeHtml(journal) + "</textarea>", "evening-journal", "the journal") +
             "</div>" +
             '<div class="card sleep-section">' +
             '<h2 id="sleep-unload-heading">Clear your mind for tomorrow</h2>' +
             '<p class="sleep-unload-help">Park it here. It\'ll be waiting tomorrow morning.</p>' +
-            dictateField('<textarea id="sleep-unload" class="sleep-unload" name="sleepUnload" aria-labelledby="sleep-unload-heading" placeholder="Park it here">' + escapeHtml(sleepUnload) + "</textarea>", "sleep-unload", "what you want to park for tomorrow") +
+            dictateField('<textarea id="sleep-unload" class="sleep-unload" name="sleepUnload" spellcheck="true" autocorrect="on" autocapitalize="sentences" aria-labelledby="sleep-unload-heading" placeholder="Park it here">' + escapeHtml(sleepUnload) + "</textarea>", "sleep-unload", "what you want to park for tomorrow") +
             '<button class="btn" type="submit">Save evening</button>' +
             "</div>" +
             "</form>" +
@@ -4522,7 +4522,7 @@
 
     function circleComposerHtml() {
         return '<form class="circle-composer" id="circle-form">' +
-            '<textarea id="circle-body" maxlength="600" placeholder="Share encouragement, a quote, or a tip..." aria-label="Share a note with the Circle">' +
+            '<textarea id="circle-body" spellcheck="true" autocorrect="on" autocapitalize="sentences" maxlength="600" placeholder="Share encouragement, a quote, or a tip..." aria-label="Share a note with the Circle">' +
             escapeHtml(state.circleBody || "") + "</textarea>" +
             '<p class="circle-privacy">Posted with your first name only.</p>' +
             '<button class="btn" type="submit"' + (state.circleBusy ? " disabled" : "") + ">" +
@@ -5754,7 +5754,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=29", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=30", { scope: "./" }).catch(function () {});
         });
     }
 
