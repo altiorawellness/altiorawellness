@@ -1719,14 +1719,6 @@ textarea.sleep-unload {
     cursor: default;
 }
 
-.current-focus-empty {
-    color: var(--ice);
-    font-weight: 700;
-    font-size: 0.92rem;
-    background: transparent;
-    border-color: rgba(185, 236, 255, 0.18);
-}
-
 .current-focus-label {
     display: block;
     color: var(--ice);
@@ -1774,7 +1766,6 @@ textarea.sleep-unload {
 
 .private-pill,
 .coach-badge,
-.circle-pill,
 .media-badge {
     display: inline-flex;
     align-items: center;
@@ -1821,35 +1812,11 @@ textarea.sleep-unload {
     min-height: 88px;
 }
 
-.circle-filters,
-.circle-cats,
 .admin-toggle {
     display: grid;
     gap: 6px;
 }
 
-.circle-filters {
-    display: flex;
-    flex-wrap: wrap;
-    grid-template-columns: none;
-    margin: 10px 0 12px;
-}
-
-.circle-cats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin: 10px 0 12px;
-}
-
-.circle-filter {
-    flex: 1 1 auto;
-}
-
-.circle-cats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.circle-filter,
-.circle-cat,
 .admin-toggle button {
     border: 1px solid var(--line-strong);
     background: rgba(14, 41, 73, 0.62);
@@ -1863,8 +1830,6 @@ textarea.sleep-unload {
     white-space: nowrap;
 }
 
-.circle-filter.selected,
-.circle-cat.selected,
 .admin-toggle button.selected {
     background: var(--ice);
     color: var(--navy-deep);
@@ -1898,12 +1863,6 @@ textarea.sleep-unload {
 .coach-badge {
     margin-left: 6px;
     background: var(--sky);
-    color: var(--ice);
-    border: 1px solid var(--line);
-}
-
-.circle-pill {
-    background: rgba(185, 236, 255, 0.12);
     color: var(--ice);
     border: 1px solid var(--line);
 }
@@ -2052,20 +2011,10 @@ textarea.sleep-unload {
     outline-offset: 2px;
 }
 
-.circle-filter:focus-visible,
-.circle-cat:focus-visible,
 .admin-toggle button:focus-visible,
 .admin-card select:focus-visible {
     outline: 3px solid var(--focus);
     outline-offset: 2px;
-}
-
-@media (max-width: 380px) {
-    .circle-filter,
-    .circle-cat {
-        font-size: 0.7rem;
-        padding: 7px 4px;
-    }
 }
 
 @media (min-width: 720px) {

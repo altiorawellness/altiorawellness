@@ -4,7 +4,7 @@
     var SESSION_KEY = "altiora.companion.session";
     var REMEMBER_KEY = "altiora_companion_remembered_v1";
     var LAST_ACTIVE_DATE_KEY = "altiora.companion.lastActiveDate";
-    var CIRCLE_CATEGORIES = ["Encouragement", "Quote", "Advice", "Suggestion"];
+    var CIRCLE_DEFAULT_CATEGORY = "Encouragement";
     var DIRECTIONS = [
         "Calm & Steady",
         "Focused & Disciplined",
@@ -190,8 +190,6 @@
         privateUploadBusy: false,
         circlePosts: [],
         circleReady: false,
-        circleFilter: "All",
-        circleCategory: "Encouragement",
         circleBody: "",
         circleStatus: "",
         circleBusy: false
@@ -786,10 +784,7 @@
     function currentFocusHtml(options) {
         var opts = options || {};
         var focus = getPrimaryGoal();
-        if (!focus) {
-            if (opts.omitEmpty) return "";
-            return '<button class="current-focus current-focus-empty" type="button" data-action="open-current-focus">Set your main goal →</button>';
-        }
+        if (!focus) return "";
         var inner =
             '<span class="current-focus-label">Current Focus</span>' +
             '<span class="current-focus-text">' + escapeHtml(focus.text) + "</span>";
@@ -4526,13 +4521,7 @@
     }
 
     function circleComposerHtml() {
-        var cats = CIRCLE_CATEGORIES.map(function (category) {
-            return '<button class="circle-cat' + (state.circleCategory === category ? " selected" : "") +
-                '" type="button" data-circle-cat="' + escapeHtml(category) + '">' +
-                escapeHtml(category) + "</button>";
-        }).join("");
         return '<form class="circle-composer" id="circle-form">' +
-            '<div class="circle-cats" role="group" aria-label="Post category">' + cats + "</div>" +
             '<textarea id="circle-body" maxlength="600" placeholder="Share encouragement, a quote, or a tip..." aria-label="Share a note with the Circle">' +
             escapeHtml(state.circleBody || "") + "</textarea>" +
             '<p class="circle-privacy">Posted with your first name only.</p>' +
@@ -4543,26 +4532,13 @@
             "</form>";
     }
 
-    function circleFiltersHtml() {
-        var filters = ["All"].concat(CIRCLE_CATEGORIES);
-        return '<div class="circle-filters" role="group" aria-label="Filter posts">' +
-            filters.map(function (filter) {
-                return '<button class="circle-filter' + (state.circleFilter === filter ? " selected" : "") +
-                    '" type="button" data-circle-filter="' + escapeHtml(filter) + '">' +
-                    escapeHtml(filter) + "</button>";
-            }).join("") +
-            "</div>";
-    }
-
     function circleFeedHtml() {
         if (!state.circleReady) {
             return '<p class="circle-empty">Loading the Circle…</p>';
         }
-        var posts = (state.circlePosts || []).filter(function (post) {
-            return state.circleFilter === "All" || post.category === state.circleFilter;
-        });
+        var posts = state.circlePosts || [];
         if (!posts.length) {
-            return '<p class="circle-empty">No notes in this part of the Circle yet.</p>';
+            return '<p class="circle-empty">No notes in the Circle yet.</p>';
         }
         return '<div class="circle-feed">' + posts.map(function (post) {
             return '<article class="circle-post">' +
@@ -4575,8 +4551,7 @@
                         escapeHtml(post.id) + '">Remove</button>'
                     : "") +
                 "</div>" +
-                '<p class="circle-meta"><span class="circle-pill">' + escapeHtml(post.category || "") +
-                "</span> · " + escapeHtml(formatPostWhen(post.created_at)) + "</p>" +
+                '<p class="circle-meta">' + escapeHtml(formatPostWhen(post.created_at)) + "</p>" +
                 '<p class="circle-post-body">' + escapeHtml(post.body || "") + "</p>" +
                 "</article>";
         }).join("") + "</div>";
@@ -4590,7 +4565,6 @@
             '<div class="card home-hero">' +
             "<h1>" + greetingForHour() + ", " + escapeHtml(firstName) + "</h1>" +
             '<p class="home-date">' + escapeHtml(formatHomeDate(new Date())) + "</p>" +
-            currentFocusHtml() +
             '<button class="btn" type="button" data-nav="today">Begin the Day →</button>' +
             "</div>" +
             privateNoteCardHtml() +
@@ -4598,7 +4572,6 @@
             '<div class="card circle-card">' +
             "<h2>Companion Circle</h2>" +
             circleComposerHtml() +
-            circleFiltersHtml() +
             circleFeedHtml() +
             "</div>";
     }
@@ -4628,7 +4601,7 @@
             return window.AltioraCloud.createCommunityPost(
                 key,
                 firstNameOf((profile && profile.name) || session.name),
-                state.circleCategory || "Encouragement",
+                CIRCLE_DEFAULT_CATEGORY,
                 body
             );
         }).then(function (result) {
@@ -5181,7 +5154,7 @@
             return;
         }
 
-        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-guidance-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle], [data-focus-min], [data-breath-mode], [data-circle-cat], [data-circle-filter], [data-circle-remove], [data-admin-panel], [data-private-delete]");
+        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-guidance-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle], [data-focus-min], [data-breath-mode], [data-circle-remove], [data-admin-panel], [data-private-delete]");
         if (!target) return;
 
         if (target.hasAttribute("data-dropdown-toggle")) {
@@ -5579,20 +5552,6 @@
             return;
         }
 
-        if (target.hasAttribute("data-circle-cat")) {
-            captureHomeDraft();
-            state.circleCategory = target.getAttribute("data-circle-cat");
-            render();
-            return;
-        }
-
-        if (target.hasAttribute("data-circle-filter")) {
-            captureHomeDraft();
-            state.circleFilter = target.getAttribute("data-circle-filter");
-            render();
-            return;
-        }
-
         if (target.hasAttribute("data-circle-remove")) {
             removeCirclePost(target.getAttribute("data-circle-remove"));
             return;
@@ -5795,7 +5754,7 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=28", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=29", { scope: "./" }).catch(function () {});
         });
     }
 
