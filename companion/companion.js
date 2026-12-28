@@ -3,6 +3,8 @@
 
     var SESSION_KEY = "altiora.companion.session";
     var REMEMBER_KEY = "altiora_companion_remembered_v1";
+    var LAST_ACTIVE_DATE_KEY = "altiora.companion.lastActiveDate";
+    var CIRCLE_CATEGORIES = ["Encouragement", "Quote", "Advice", "Suggestion"];
     var DIRECTIONS = [
         "Calm & Steady",
         "Focused & Disciplined",
@@ -14,7 +16,7 @@
     var MIN_VALUES = 3;
     var MAX_VALUES = 8;
     var SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-    var DICTATION_HINT = "Type or tap the mic to speak";
+    var DICTATION_HINT = "";
     var MOOD_LEVELS = [
         { value: 1, label: "Heavy" },
         { value: 2, label: "Low" },
@@ -88,12 +90,34 @@
         "Step outside for 2 minutes",
         "Text someone steady"
     ];
-    var BREATH_PHASES = [
-        { name: "Inhale", seconds: 4, scale: 1.18 },
-        { name: "Hold", seconds: 4, scale: 1.18 },
-        { name: "Exhale", seconds: 6, scale: 0.82 }
-    ];
-    var BREATH_TOTAL_MS = 60 * 1000;
+    var BREATH_ROUNDS = 4;
+    var BREATH_SCALE_MIN = 0.82;
+    var BREATH_SCALE_MAX = 1.18;
+    var BREATH_MODES = {
+        settle: {
+            id: "settle",
+            label: "Settle",
+            subtitle: "",
+            cue: "Set both feet on the ground. Inhale for 4, hold for 4, exhale for 6. Let the next breath arrive and leave. Nothing needs to be solved in this minute.",
+            phases: [
+                { name: "Inhale", seconds: 4, from: 0.82, to: 1.18 },
+                { name: "Hold", seconds: 4, from: 1.18, to: 1.18 },
+                { name: "Exhale", seconds: 6, from: 1.18, to: 0.82 }
+            ]
+        },
+        focus: {
+            id: "focus",
+            label: "Focus",
+            subtitle: "",
+            cue: "Set both feet on the ground. Inhale for 4, hold for 4, exhale for 4, hold for 4. Follow the circle and let the next breath arrive. Nothing needs to be solved in this minute.",
+            phases: [
+                { name: "Inhale", seconds: 4, from: 0.82, to: 1.18 },
+                { name: "Hold", seconds: 4, from: 1.18, to: 1.18 },
+                { name: "Exhale", seconds: 4, from: 1.18, to: 0.82 },
+                { name: "Hold", seconds: 4, from: 0.82, to: 0.82 }
+            ]
+        }
+    };
 
     var viewEl = document.getElementById("view");
     var navEl = document.getElementById("bottom-nav");
@@ -102,6 +126,7 @@
     var state = {
         screen: "gate",
         morningStep: "greeting",
+        morningGoDeeper: false,
         selectedValues: [],
         error: "",
         historyDate: null,
@@ -111,7 +136,8 @@
             running: false,
             elapsedMs: 0,
             startedAt: null,
-            complete: false
+            complete: false,
+            mode: "settle"
         },
         resetGrounding: "",
         goalLevel: "monthly",
@@ -123,20 +149,85 @@
         planEditId: null,
         planDraft: { title: "", time: "", note: "" },
         listenId: null,
+        dictateId: null,
+        dictateNote: { fieldId: "", text: "" },
         copyFlash: false,
         downloadFlash: false,
         backupFlash: "",
         myWhyEditing: false,
         myWhyDraft: "",
-        shareFlash: ""
+        shareFlash: "",
+        backupOpen: false,
+        highlightHomeMessage: false,
+        openDropdown: null,
+        focusTimer: {
+            open: false,
+            durationMin: 15,
+            phase: "idle",
+            remainingMs: 15 * 60 * 1000,
+            endsAt: null
+        },
+        focusNote: "",
+        guidanceClip: null,
+        guidanceUploadOpen: false,
+        guidanceUploadTitle: "",
+        guidanceUploadNote: "",
+        guidanceUploadStatus: "",
+        guidanceUploadBusy: false,
+        guidanceUploadFileName: "",
+        adminRecordMode: "",
+        adminRecordTarget: "community",
+        adminRecordPhase: "idle",
+        adminRecordMs: 0,
+        adminRecordError: "",
+        adminPanel: "community",
+        privateMessages: [],
+        privateMessagesReady: false,
+        sentPrivateMessages: [],
+        sentPrivateReady: false,
+        privateRecipientKey: "",
+        privateTitle: "",
+        privateBody: "",
+        privateUploadFileName: "",
+        privateUploadStatus: "",
+        privateUploadBusy: false,
+        circlePosts: [],
+        circleReady: false,
+        circleFilter: "All",
+        circleCategory: "Encouragement",
+        circleBody: "",
+        circleStatus: "",
+        circleBusy: false
     };
+    var dropdownPanelScroll = 0;
+    var dropdownJustOpened = false;
 
     var movesSaveFlashTimer = null;
     var resetTimerInterval = null;
+    var lastBreathPhaseKey = "";
+    var focusTimerInterval = null;
+    var focusNoteTimer = null;
+    var FOCUS_DURATIONS = [10, 15, 25];
+    var DEFAULT_FOCUS_MIN = 15;
     var copyFlashTimer = null;
     var downloadFlashTimer = null;
     var backupFlashTimer = null;
     var shareFlashTimer = null;
+    var dictateSession = {
+        recognition: null,
+        fieldId: null,
+        baseText: "",
+        wanted: false,
+        applying: false,
+        requestId: 0,
+        pendingFieldId: null
+    };
+    var MIC_BLOCKED_MESSAGE = "Microphone access is blocked. Tap the tune/lock icon in your browser bar (or App info → Permissions → Microphone) to allow it, then tap the mic again.";
+    var MIC_REQUESTING_MESSAGE = "Requesting microphone access…";
+    var MIC_MISSING_MESSAGE = "No microphone was found. You can still type.";
+    var MIC_FALLBACK_MESSAGE = "Could not access the microphone. You can still type, or tap the mic to try again.";
+    var MIC_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 14.5a3.25 3.25 0 0 0 3.25-3.25V6.25a3.25 3.25 0 1 0-6.5 0v5A3.25 3.25 0 0 0 12 14.5zm5.25-3.25a5.25 5.25 0 0 1-10.5 0H5.25a6.75 6.75 0 0 0 6 6.71V21h1.5v-3.04a6.75 6.75 0 0 0 6-6.71h-1.5z"/></svg>';
+    var STOP_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><rect x="7" y="7" width="10" height="10" rx="1.6" fill="currentColor"/></svg>';
     var cloudSyncTimer = null;
     var MAILTO_URL_LIMIT = 1800;
     var SHARE_EMAIL = "info@altiorawellness.ca";
@@ -168,7 +259,19 @@
         ]
     };
     var WEEKLY_QUESTION = "What's one pattern from this week you want to carry forward—or shift—next week?";
-    var BREATH_CUE = "Set both feet on the ground. Inhale for 4, hold for 4, exhale for 6. Let the next breath arrive and leave. Nothing needs to be solved in this minute.";
+    function currentBreathMode() {
+        return BREATH_MODES[state.resetTimer.mode] || BREATH_MODES.settle;
+    }
+
+    function breathCue() {
+        return currentBreathMode().cue;
+    }
+
+    function breathPatternHint() {
+        return currentBreathMode().phases.map(function (phase) {
+            return phase.name + " " + phase.seconds;
+        }).join(" · ");
+    }
     var GROUNDING_CUE = "If the minute is complete, choose one small grounding move: drink a glass of water, step outside for two minutes, or text someone steady.";
 
     function todayKey(date) {
@@ -195,6 +298,40 @@
         });
     }
 
+    function ordinalDay(day) {
+        var value = Number(day) || 0;
+        var mod100 = value % 100;
+        if (mod100 >= 11 && mod100 <= 13) return value + "th";
+        if (value % 10 === 1) return value + "st";
+        if (value % 10 === 2) return value + "nd";
+        if (value % 10 === 3) return value + "rd";
+        return value + "th";
+    }
+
+    function formatHomeDate(date) {
+        var d = date || new Date();
+        var weekday = d.toLocaleDateString("en-CA", { weekday: "long" });
+        var month = d.toLocaleDateString("en-CA", { month: "long" });
+        return weekday + ", " + month + " " + ordinalDay(d.getDate());
+    }
+
+    function firstNameOf(name) {
+        var cleaned = String(name || "").trim().replace(/\s+/g, " ");
+        if (!cleaned) return "there";
+        return cleaned.split(" ")[0];
+    }
+
+    function formatPostWhen(value) {
+        var date = new Date(value);
+        if (isNaN(date.getTime())) return "";
+        return date.toLocaleString("en-CA", {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit"
+        });
+    }
+
     function greetingForHour() {
         var hour = new Date().getHours();
         if (hour < 12) return "Good morning";
@@ -213,8 +350,7 @@
         var hour = new Date().getHours();
         if (hour < 12) return "morning";
         if (hour < 17) return "midday";
-        if (hour < 21) return "evening";
-        return "sleep";
+        return "evening";
     }
 
     function normalize(value) {
@@ -231,6 +367,127 @@
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;");
+    }
+
+    function closeDropdown() {
+        state.openDropdown = null;
+        dropdownPanelScroll = 0;
+    }
+
+    function clickedInsideDropdown(event) {
+        var path = typeof event.composedPath === "function" ? event.composedPath() : [];
+        for (var i = 0; i < path.length; i += 1) {
+            var node = path[i];
+            if (node && node.getAttribute && node.getAttribute("data-dropdown")) return true;
+        }
+        return Boolean(event.target && event.target.closest && event.target.closest("[data-dropdown]"));
+    }
+
+    function dismissOpenDropdownDom() {
+        if (!state.openDropdown) return;
+        var root = document.querySelector(".dropdown.open");
+        closeDropdown();
+        if (!root) return;
+        root.classList.remove("open");
+        var menu = root.querySelector(".dropdown-menu");
+        if (menu) menu.remove();
+        var trigger = root.querySelector(".dropdown-trigger");
+        if (!trigger) return;
+        trigger.setAttribute("aria-expanded", "false");
+        var chevron = trigger.querySelector(".dropdown-chevron");
+        if (chevron) chevron.textContent = "▾";
+    }
+
+    function dropdownOptionLabel(options, value) {
+        var match = (options || []).filter(function (opt) {
+            return String(opt.value) === String(value);
+        })[0];
+        return match ? match.label : String(value || "");
+    }
+
+    function dropdownSummary(options, selected, multi, placeholder) {
+        placeholder = placeholder || "Choose an option…";
+        if (multi) {
+            var picked = Array.isArray(selected) ? selected.filter(Boolean) : [];
+            if (!picked.length) return placeholder;
+            var labels = picked.map(function (value) {
+                return dropdownOptionLabel(options, value);
+            });
+            if (labels.length <= 2) return labels.join(", ");
+            return labels.length + " selected";
+        }
+        if (selected === "" || selected == null) return placeholder;
+        return dropdownOptionLabel(options, selected) || placeholder;
+    }
+
+    function dropdownHtml(config) {
+        var open = state.openDropdown === config.id;
+        var options = config.options || [];
+        var selectedValues = config.multi
+            ? (Array.isArray(config.selected) ? config.selected.map(String) : [])
+            : (config.selected === "" || config.selected == null ? [] : [String(config.selected)]);
+        var triggerText = dropdownSummary(options, config.selected, config.multi, config.placeholder);
+        var hasSelection = selectedValues.length > 0;
+        var panelId = config.id + "-panel";
+        return '<div class="dropdown' + (open ? " open" : "") + '" data-dropdown="' + escapeHtml(config.id) + '">' +
+            '<button class="dropdown-trigger' + (hasSelection ? " has-value" : "") + '" type="button" data-dropdown-toggle="' +
+            escapeHtml(config.id) + '" aria-haspopup="listbox" aria-expanded="' + (open ? "true" : "false") +
+            '" aria-controls="' + escapeHtml(panelId) + '" aria-label="' + escapeHtml(config.ariaLabel || "Choose an option") + '">' +
+            '<span class="dropdown-value">' + escapeHtml(triggerText) + "</span>" +
+            '<span class="dropdown-chevron" aria-hidden="true">' + (open ? "▴" : "▾") + "</span>" +
+            "</button>" +
+            (open
+                ? '<div class="dropdown-menu">' +
+                    '<div class="dropdown-panel" id="' + escapeHtml(panelId) + '" role="listbox"' +
+                    (config.multi ? ' aria-multiselectable="true"' : "") +
+                    ' aria-label="' + escapeHtml(config.ariaLabel || "Options") + '">' +
+                    options.map(function (opt) {
+                        var on = selectedValues.indexOf(String(opt.value)) !== -1;
+                        var attrs = typeof config.optionAttrs === "function" ? config.optionAttrs(opt) : "";
+                        return '<button class="dropdown-option' + (on ? " selected" : "") + '" type="button" role="option" aria-selected="' +
+                            (on ? "true" : "false") + '" ' + attrs + ">" +
+                            '<span class="dropdown-option-label">' + escapeHtml(opt.label) + "</span>" +
+                            '<span class="dropdown-check" aria-hidden="true">' + (on ? "✓" : "") + "</span>" +
+                            "</button>";
+                    }).join("") +
+                    "</div>" +
+                    '<p class="dropdown-scroll-hint" hidden>Scroll for more</p>' +
+                    "</div>"
+                : "") +
+            "</div>";
+    }
+
+    function captureDropdownScroll() {
+        var panel = document.querySelector(".dropdown.open .dropdown-panel");
+        dropdownPanelScroll = panel ? panel.scrollTop : 0;
+    }
+
+    function paintDropdownUi() {
+        var panel = document.querySelector(".dropdown.open .dropdown-panel");
+        var hint = document.querySelector(".dropdown.open .dropdown-scroll-hint");
+        if (!panel) return;
+        panel.scrollTop = dropdownPanelScroll;
+        if (dropdownJustOpened) {
+            var menu = document.querySelector(".dropdown.open .dropdown-menu") || panel;
+            if (menu && typeof menu.scrollIntoView === "function") {
+                menu.scrollIntoView({ block: "nearest", inline: "nearest" });
+            }
+            dropdownJustOpened = false;
+        }
+        if (!hint) return;
+        function updateHint() {
+            var overflows = panel.scrollHeight > panel.clientHeight + 2;
+            var atBottom = panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 6;
+            hint.hidden = !overflows || atBottom;
+        }
+        updateHint();
+        panel.addEventListener("scroll", updateHint);
+    }
+
+    function stringOptions(items) {
+        return (items || []).map(function (item) {
+            return { value: item, label: item };
+        });
     }
 
     function readJson(key, fallback) {
@@ -359,7 +616,9 @@
             morning: null,
             midday: null,
             evening: null,
-            sleep: null
+            sleep: null,
+            sleepUnload: "",
+            sleepUnloadDismissed: false
         };
     }
 
@@ -505,11 +764,59 @@
         return dated[0] || monthly[0];
     }
 
+    function firstActiveGoal(list) {
+        var goals = Array.isArray(list) ? list : [];
+        for (var i = 0; i < goals.length; i += 1) {
+            var goal = goals[i];
+            if (goal && String(goal.text || "").trim() && !goal.done) {
+                return goal;
+            }
+        }
+        return null;
+    }
+
+    function getPrimaryGoal(source) {
+        var goals = emptyGoals();
+        if (source && source.goals) goals = source.goals;
+        else if (source && (source.monthly || source.daily || source.yearly || source.lifetime)) goals = source;
+        else goals = getGoals();
+        var order = ["monthly", "daily", "yearly", "lifetime"];
+        for (var i = 0; i < order.length; i += 1) {
+            var level = order[i];
+            var match = firstActiveGoal(goals[level]);
+            if (match) {
+                return {
+                    id: match.id || "",
+                    text: String(match.text || "").trim(),
+                    level: level,
+                    targetDate: match.targetDate || ""
+                };
+            }
+        }
+        return null;
+    }
+
     function monthlyFocusHtml() {
         var focus = activeMonthlyFocus();
         if (!focus) return "";
         return '<button class="monthly-focus" type="button" data-action="open-monthly-focus">Monthly focus: <span>' +
             escapeHtml(focus.text) + "</span></button>";
+    }
+
+    function currentFocusHtml(options) {
+        var opts = options || {};
+        var focus = getPrimaryGoal();
+        if (!focus) {
+            if (opts.omitEmpty) return "";
+            return '<button class="current-focus current-focus-empty" type="button" data-action="open-current-focus">Set your main goal →</button>';
+        }
+        var inner =
+            '<span class="current-focus-label">Current Focus</span>' +
+            '<span class="current-focus-text">' + escapeHtml(focus.text) + "</span>";
+        if (opts.interactive === false) {
+            return '<div class="current-focus current-focus-static">' + inner + "</div>";
+        }
+        return '<button class="current-focus" type="button" data-action="open-current-focus">' + inner + "</button>";
     }
 
     function persistFlowDraft(flow, payload) {
@@ -609,22 +916,51 @@
         pickQuote: pickQuote,
         allQuotesForValues: allQuotesForValues,
         quoteWouldRepeatWithinSevenDays: quoteWouldRepeatWithinSevenDays,
-        todayKey: todayKey
+        todayKey: todayKey,
+        getPrimaryGoal: getPrimaryGoal
     };
 
     function setScreen(screen, options) {
+        if (screen === "sleep") screen = "evening";
         if (state.screen === "reset" && screen !== "reset") {
-            stopResetTimer(false);
+            resetBreathSession(true);
         }
+        if (state.screen === "today" && screen !== "today") {
+            clearFocusTicker();
+        }
+        if (state.screen === "admin" && screen !== "admin") {
+            stopAdminCapture(false);
+        }
+        if (state.screen === "home" && screen !== "home") {
+            captureHomeDraft();
+        }
+        persistCurrentDraft();
         stopSpeech();
+        stopDictation();
+        closeDropdown();
         state.screen = screen;
         state.error = "";
         render();
-        if (options && options.smoothScroll) {
+        if (options && options.highlightMessage) {
+            scrollToHomeMessage();
+        } else if (options && options.smoothScroll) {
             window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
         } else {
             window.scrollTo(0, 0);
         }
+    }
+
+    function scrollToHomeMessage() {
+        var card = document.getElementById("todays-message");
+        if (!card) {
+            window.scrollTo(0, 0);
+            return;
+        }
+        card.classList.add("home-message-highlight");
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        window.setTimeout(function () {
+            card.classList.remove("home-message-highlight");
+        }, 2200);
     }
 
     function canOpenToday() {
@@ -637,27 +973,28 @@
     function persistCurrentDraft() {
         captureVisibleDraft();
         if (state.screen === "morning" && !(getDay(todayKey()).morning && getDay(todayKey()).morning.complete)) {
-            persistFlowDraft("morning", morningDraftPayload());
-        } else if (state.screen === "evening") {
+            persistFlowDraft("morning", morningDraftPayloadPreservingMoves());
+        } else if (state.screen === "evening" || state.screen === "sleep") {
             persistFlowDraft("evening", eveningDraftPayload());
+            persistSleepUnloadToDay(state.draft.sleepUnload || "");
         } else if (state.screen === "midday") {
             persistFlowDraft("midday", {
                 mind: state.draft.mind || "",
                 note: state.draft.note || ""
             });
-        } else if (state.screen === "sleep") {
-            persistFlowDraft("sleep", {
-                goalsNote: state.draft.goalsNote || "",
-                journal: state.draft.journal || ""
-            });
+        } else if (state.screen === "home") {
+            captureHomeDraft();
+        } else if (state.screen === "admin") {
+            captureGuidanceUploadDraft();
+            capturePrivateDraft();
         }
     }
 
-    function goToTodayFromBrand() {
+    function goToHomeFromBrand() {
         if (!canOpenToday()) return;
         persistCurrentDraft();
         state.draft = {};
-        setScreen("today", { smoothScroll: true });
+        setScreen("home", { smoothScroll: true });
     }
 
     function requireAuth() {
@@ -681,17 +1018,20 @@
             topActionsEl.innerHTML = "";
             return;
         }
-        topActionsEl.innerHTML = '<button class="text-btn" type="button" data-action="sign-out">Sign out</button>';
+        topActionsEl.innerHTML =
+            (isBenCoach() ? '<button class="admin-entry" type="button" data-action="open-admin">Administrator</button>' : "") +
+            '<button class="text-btn" type="button" data-action="sign-out">Sign out</button>';
     }
 
     function renderNav(session, profile) {
-        var show = Boolean(session && profile && profile.onboarded && ["today", "goals", "history", "values", "history-detail", "history-weekly", "reset"].indexOf(state.screen) !== -1);
+        var navScreens = ["home", "today", "goals", "history", "values", "history-detail", "history-weekly", "reset", "admin", "morning", "midday", "evening", "sleep"];
+        var show = Boolean(session && profile && profile.onboarded && navScreens.indexOf(state.screen) !== -1);
         navEl.classList.toggle("visible", show);
         Array.prototype.forEach.call(navEl.querySelectorAll(".nav-item"), function (btn) {
             var target = btn.getAttribute("data-nav");
             var active = state.screen === target ||
                 ((state.screen === "history-detail" || state.screen === "history-weekly") && target === "history") ||
-                (state.screen === "reset" && target === "today");
+                ((state.screen === "reset" || state.screen === "morning" || state.screen === "midday" || state.screen === "evening" || state.screen === "sleep") && target === "today");
             btn.classList.toggle("active", active);
         });
     }
@@ -707,7 +1047,7 @@
         viewEl.innerHTML =
             '<p class="kicker">Client portal</p>' +
             "<h1>Welcome back.</h1>" +
-            '<p class="lead">This companion is for active Altiora Wellness coaching clients. Enter the name, email, and access code Ben shared with you.</p>' +
+            '<p class="lead">Enter the details Ben shared with you.</p>' +
             '<form class="card" id="gate-form">' +
             '<label for="name">Name</label>' +
             '<input id="name" name="name" type="text" autocomplete="name" required value="' + escapeHtml(name) + '">' +
@@ -732,12 +1072,17 @@
             "<h1>What do you want to stand on?</h1>" +
             '<p class="lead">Choose three to eight core values. These become the ground for your mornings. You can change them later.</p>' +
             '<div class="card">' +
-            '<div class="values-grid">' +
-            values.map(function (value) {
-                var on = selected.indexOf(value) !== -1;
-                return '<button class="chip' + (on ? " selected" : "") + '" type="button" data-value="' + escapeHtml(value) + '">' + escapeHtml(value) + "</button>";
-            }).join("") +
-            "</div>" +
+            dropdownHtml({
+                id: "onboarding-values",
+                ariaLabel: "Core values",
+                placeholder: "Choose three to eight values…",
+                options: stringOptions(values),
+                selected: selected,
+                multi: true,
+                optionAttrs: function (opt) {
+                    return 'data-value="' + escapeHtml(opt.value) + '"';
+                }
+            }) +
             '<p class="hint">' + selected.length + " selected</p>" +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<button class="btn" type="button" data-action="save-values">Save values</button>' +
@@ -779,13 +1124,789 @@
         return typeof window.speechSynthesis !== "undefined" && typeof window.SpeechSynthesisUtterance === "function";
     }
 
+    var guidanceAudio = null;
+    var guidanceClipFetched = false;
+    var guidanceClipFetching = false;
+    var guidanceUploadFile = null;
+    var privateUploadFile = null;
+    var guidanceMediaMemory = { currentTime: 0, paused: true, src: "" };
+    var GUIDANCE_CLIP_MAX_BYTES = 50 * 1024 * 1024;
+    var ADMIN_RECORD_MAX_MS = 60000;
+    var adminStream = null;
+    var adminRecorder = null;
+    var adminChunks = [];
+    var adminTimer = null;
+    var adminPreviewUrl = "";
+    var adminRecordStartedAt = 0;
+    var adminMimeType = "";
+
+    function stopGuidanceAudio() {
+        if (!guidanceAudio) return;
+        guidanceAudio.onended = null;
+        guidanceAudio.onerror = null;
+        try {
+            guidanceAudio.pause();
+            guidanceAudio.removeAttribute("src");
+            guidanceAudio.load();
+        } catch (err) {}
+    }
+
+    function liveGuidanceMedia() {
+        return document.getElementById("guidance-live-media");
+    }
+
+    function stopLiveGuidanceMedia() {
+        var media = liveGuidanceMedia();
+        if (!media) return;
+        try {
+            media.pause();
+        } catch (err) {}
+    }
+
     function stopSpeech() {
         state.listenId = null;
+        stopGuidanceAudio();
+        stopLiveGuidanceMedia();
         if (speechSupported()) {
             try {
                 window.speechSynthesis.cancel();
             } catch (err) {}
         }
+    }
+
+    function todaysGuidance() {
+        if (typeof window.ALTIORA_GUIDANCE_FOR_DATE === "function") {
+            return window.ALTIORA_GUIDANCE_FOR_DATE(new Date());
+        }
+        var entries = window.ALTIORA_GUIDANCE || [];
+        if (!entries.length) return null;
+        var now = new Date();
+        var start = Date.UTC(now.getFullYear(), 0, 1);
+        var today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+        var dayOfYear = Math.floor((today - start) / 86400000) + 1;
+        return entries[dayOfYear % entries.length];
+    }
+
+    function guidanceAudioUrl(entry) {
+        return String((entry && entry.audioUrl) || "").trim();
+    }
+
+    function guidanceSpokenText(entry) {
+        if (!entry) return "";
+        return [entry.title, entry.body, entry.cue].filter(function (part) {
+            return String(part || "").trim();
+        }).join(" ");
+    }
+
+    function isBenCoach() {
+        var session = getSession();
+        return Boolean(session && normalizeCode(session.code) === "ben1");
+    }
+
+    function liveGuidanceClip() {
+        var clip = state.guidanceClip;
+        if (!clip || !String(clip.public_url || "").trim()) return null;
+        var mediaType = String(clip.media_type || "").toLowerCase();
+        if (mediaType !== "audio" && mediaType !== "video") return null;
+        return clip;
+    }
+
+    function formatClipDateLabel(value) {
+        var raw = String(value || "").trim();
+        var parts = raw.split("-");
+        if (parts.length !== 3) return raw;
+        var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        if (isNaN(date.getTime())) return raw;
+        return date.toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
+    }
+
+    function guidanceListenButton(entry) {
+        var clip = liveGuidanceClip();
+        if (!clip) {
+            var audioUrl = guidanceAudioUrl(entry);
+            if (!audioUrl && !speechSupported()) return "";
+        }
+        var speaking = state.listenId === "guidance-today";
+        return '<button class="listen-btn' + (speaking ? " speaking" : "") + '" type="button" data-guidance-listen="1" aria-pressed="' +
+            (speaking ? "true" : "false") + '">' + (speaking ? "Stop" : "Listen") + "</button>";
+    }
+
+    function liveGuidanceCardHtml(clip) {
+        var mediaType = String(clip.media_type || "").toLowerCase();
+        var title = String(clip.title || "").trim();
+        var note = String(clip.note || "").trim();
+        var dateLabel = formatClipDateLabel(clip.clip_date);
+        var mediaTag = mediaType === "video"
+            ? '<video id="guidance-live-media" class="guidance-video" controls playsinline preload="metadata" src="' +
+                escapeHtml(clip.public_url) + '"></video>'
+            : '<audio id="guidance-live-media" class="guidance-audio" controls preload="metadata" src="' +
+                escapeHtml(clip.public_url) + '"></audio>';
+        return '<div class="card guidance-card">' +
+            '<div class="guidance-head">' +
+            '<p class="guidance-kicker">From Ben · ' + (mediaType === "video" ? "Video" : "Audio") + "</p>" +
+            guidanceListenButton(null) +
+            "</div>" +
+            (dateLabel ? '<p class="guidance-date">' + escapeHtml(dateLabel) + "</p>" : "") +
+            (title ? "<h2>" + escapeHtml(title) + "</h2>" : "<h2>Today’s clip from Ben</h2>") +
+            (note ? '<p class="guidance-body">' + escapeHtml(note) + "</p>" : "") +
+            mediaTag +
+            "</div>";
+    }
+
+    function guidanceCardHtml() {
+        var clip = liveGuidanceClip();
+        if (clip) return liveGuidanceCardHtml(clip);
+        var entry = todaysGuidance();
+        if (!entry) return "";
+        return '<div class="card guidance-card">' +
+            '<div class="guidance-head">' +
+            '<p class="guidance-kicker">From Ben · Today\'s 60-Second Guidance</p>' +
+            guidanceListenButton(entry) +
+            "</div>" +
+            '<p class="guidance-theme">' + escapeHtml(entry.theme || "") + "</p>" +
+            "<h2>" + escapeHtml(entry.title || "") + "</h2>" +
+            '<p class="guidance-body">' + escapeHtml(entry.body || "") + "</p>" +
+            (entry.cue ? '<p class="guidance-cue">' + escapeHtml(entry.cue) + "</p>" : "") +
+            "</div>";
+    }
+
+    function paintGuidanceListenButton() {
+        var button = document.querySelector("[data-guidance-listen]");
+        if (!button) return;
+        var speaking = state.listenId === "guidance-today";
+        button.textContent = speaking ? "Stop" : "Listen";
+        button.classList.toggle("speaking", speaking);
+        button.setAttribute("aria-pressed", speaking ? "true" : "false");
+    }
+
+    function bindLiveGuidanceMedia() {
+        var media = liveGuidanceMedia();
+        if (!media) return;
+        media.onplay = function () {
+            state.listenId = "guidance-today";
+            paintGuidanceListenButton();
+        };
+        media.onpause = function () {
+            if (state.listenId === "guidance-today") {
+                state.listenId = null;
+                paintGuidanceListenButton();
+            }
+        };
+        media.onended = function () {
+            state.listenId = null;
+            paintGuidanceListenButton();
+        };
+        if (guidanceMediaMemory.src && media.currentSrc === guidanceMediaMemory.src && !guidanceMediaMemory.paused) {
+            try {
+                media.currentTime = guidanceMediaMemory.currentTime || 0;
+                media.play();
+            } catch (err) {}
+        }
+    }
+
+    function captureLiveGuidanceMedia() {
+        var media = liveGuidanceMedia();
+        if (!media) {
+            guidanceMediaMemory = { currentTime: 0, paused: true, src: "" };
+            return;
+        }
+        guidanceMediaMemory = {
+            currentTime: media.currentTime || 0,
+            paused: media.paused,
+            src: media.currentSrc || media.src || ""
+        };
+    }
+
+    function ensureGuidanceClip() {
+        if (guidanceClipFetched || guidanceClipFetching) return;
+        if (!window.AltioraCloud || typeof window.AltioraCloud.fetchLatestGuidanceClip !== "function") {
+            guidanceClipFetched = true;
+            return;
+        }
+        if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+        guidanceClipFetching = true;
+        window.AltioraCloud.fetchLatestGuidanceClip().then(function (clip) {
+            guidanceClipFetching = false;
+            guidanceClipFetched = true;
+            state.guidanceClip = clip || null;
+            if (state.screen === "today" || state.screen === "admin" || state.screen === "home") render();
+        }).catch(function () {
+            guidanceClipFetching = false;
+            guidanceClipFetched = true;
+            state.guidanceClip = null;
+        });
+    }
+
+    function captureGuidanceUploadDraft() {
+        var title = document.getElementById("guidance-clip-title");
+        var note = document.getElementById("guidance-clip-note");
+        if (title) state.guidanceUploadTitle = title.value;
+        if (note) state.guidanceUploadNote = note.value;
+    }
+
+    function captureHomeDraft() {
+        var body = document.getElementById("circle-body");
+        if (body) state.circleBody = body.value;
+    }
+
+    function capturePrivateDraft() {
+        var recipient = document.getElementById("private-recipient");
+        var title = document.getElementById("private-title");
+        var body = document.getElementById("private-body");
+        if (recipient) state.privateRecipientKey = recipient.value;
+        if (title) state.privateTitle = title.value;
+        if (body) state.privateBody = body.value;
+    }
+
+    function formatAdminTimer(ms) {
+        var total = Math.max(0, Math.min(60, Math.floor((ms || 0) / 1000)));
+        return "0:" + String(total).padStart(2, "0") + " / 1:00";
+    }
+
+    function recorderSupported() {
+        return typeof window.MediaRecorder === "function" &&
+            navigator.mediaDevices &&
+            typeof navigator.mediaDevices.getUserMedia === "function";
+    }
+
+    function pickRecorderMime(kind) {
+        if (!window.MediaRecorder || typeof window.MediaRecorder.isTypeSupported !== "function") return "";
+        var candidates = kind === "video"
+            ? ["video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+            : ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/ogg"];
+        for (var i = 0; i < candidates.length; i += 1) {
+            if (window.MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
+        }
+        return "";
+    }
+
+    function extensionForMime(mime) {
+        var value = String(mime || "").toLowerCase();
+        if (value.indexOf("mp4") !== -1) return "mp4";
+        if (value.indexOf("ogg") !== -1) return "ogg";
+        if (value.indexOf("mpeg") !== -1 || value.indexOf("mp3") !== -1) return "mp3";
+        return "webm";
+    }
+
+    function clearAdminTimer() {
+        window.clearInterval(adminTimer);
+        adminTimer = null;
+    }
+
+    function releaseAdminTracks() {
+        if (!adminStream) return;
+        adminStream.getTracks().forEach(function (track) {
+            try { track.stop(); } catch (err) {}
+        });
+        adminStream = null;
+    }
+
+    function revokeAdminPreview() {
+        if (!adminPreviewUrl) return;
+        try { URL.revokeObjectURL(adminPreviewUrl); } catch (err) {}
+        adminPreviewUrl = "";
+    }
+
+    function paintAdminTimer() {
+        var el = document.getElementById("admin-record-timer");
+        if (!el) return;
+        var elapsed = state.adminRecordPhase === "recording"
+            ? Date.now() - adminRecordStartedAt
+            : state.adminRecordMs;
+        state.adminRecordMs = elapsed;
+        el.textContent = formatAdminTimer(elapsed);
+        if (state.adminRecordPhase === "recording" && elapsed >= ADMIN_RECORD_MAX_MS) {
+            stopAdminRecording();
+        }
+    }
+
+    function stopAdminCapture(discardPreview) {
+        clearAdminTimer();
+        if (adminRecorder && adminRecorder.state !== "inactive") {
+            adminRecorder.onstop = null;
+            try { adminRecorder.stop(); } catch (err) {}
+        }
+        adminRecorder = null;
+        releaseAdminTracks();
+        var live = document.getElementById("admin-live-preview");
+        if (live) live.srcObject = null;
+        if (discardPreview) {
+            revokeAdminPreview();
+            if (state.adminRecordPhase !== "idle") {
+                if (state.adminRecordTarget === "private") {
+                    privateUploadFile = null;
+                    state.privateUploadFileName = "";
+                } else {
+                    guidanceUploadFile = null;
+                    state.guidanceUploadFileName = "";
+                }
+            }
+            state.adminRecordMode = "";
+            state.adminRecordPhase = "idle";
+            state.adminRecordMs = 0;
+        }
+    }
+
+    function finishAdminRecording() {
+        clearAdminTimer();
+        releaseAdminTracks();
+        var live = document.getElementById("admin-live-preview");
+        if (live) live.srcObject = null;
+        var mime = adminMimeType || (adminChunks[0] && adminChunks[0].type) || (state.adminRecordMode === "video" ? "video/webm" : "audio/webm");
+        var blob = new Blob(adminChunks, { type: mime });
+        adminChunks = [];
+        adminRecorder = null;
+        if (!blob.size) {
+            state.adminRecordPhase = "idle";
+            state.adminRecordError = "The recording was empty. Try again, or upload a clip instead.";
+            render();
+            return;
+        }
+        revokeAdminPreview();
+        adminPreviewUrl = URL.createObjectURL(blob);
+        var filename = (state.adminRecordTarget === "private" ? "ben-private." : "ben-guidance.") + extensionForMime(mime);
+        var recordedFile;
+        try {
+            recordedFile = new File([blob], filename, { type: mime });
+        } catch (err) {
+            recordedFile = blob;
+            recordedFile.name = filename;
+        }
+        if (state.adminRecordTarget === "private") {
+            privateUploadFile = recordedFile;
+            state.privateUploadFileName = filename;
+        } else {
+            guidanceUploadFile = recordedFile;
+            state.guidanceUploadFileName = filename;
+        }
+        state.adminRecordPhase = "preview";
+        state.adminRecordMs = Math.min(ADMIN_RECORD_MAX_MS, Date.now() - adminRecordStartedAt);
+        state.adminRecordError = "";
+        render();
+    }
+
+    function stopAdminRecording() {
+        if (!adminRecorder || adminRecorder.state === "inactive") {
+            releaseAdminTracks();
+            clearAdminTimer();
+            return;
+        }
+        try {
+            adminRecorder.stop();
+        } catch (err) {
+            finishAdminRecording();
+        }
+    }
+
+    function startAdminRecording(mode, target) {
+        if (!isBenCoach() || state.guidanceUploadBusy || state.privateUploadBusy) return;
+        captureGuidanceUploadDraft();
+        capturePrivateDraft();
+        state.adminRecordTarget = target === "private" ? "private" : "community";
+        if (!recorderSupported()) {
+            state.adminRecordError = "Recording is not available in this browser. You can still upload a clip.";
+            render();
+            return;
+        }
+        stopAdminCapture(true);
+        state.adminRecordMode = mode;
+        state.adminRecordPhase = "recording";
+        state.adminRecordMs = 0;
+        state.adminRecordError = "";
+        state.guidanceUploadStatus = "";
+        render();
+        var constraints = mode === "video"
+            ? { video: { facingMode: "user" }, audio: true }
+            : { audio: true };
+        navigator.mediaDevices.getUserMedia(constraints).then(function (stream) {
+            if (state.screen !== "admin" || state.adminRecordPhase !== "recording" || state.adminRecordMode !== mode) {
+                stream.getTracks().forEach(function (track) { track.stop(); });
+                return;
+            }
+            adminStream = stream;
+            adminMimeType = pickRecorderMime(mode);
+            try {
+                adminRecorder = adminMimeType
+                    ? new window.MediaRecorder(stream, { mimeType: adminMimeType })
+                    : new window.MediaRecorder(stream);
+            } catch (err) {
+                releaseAdminTracks();
+                state.adminRecordPhase = "idle";
+                state.adminRecordError = "Recording could not start. You can still upload a clip.";
+                render();
+                return;
+            }
+            adminChunks = [];
+            adminRecorder.ondataavailable = function (event) {
+                if (event.data && event.data.size) adminChunks.push(event.data);
+            };
+            adminRecorder.onstop = finishAdminRecording;
+            adminRecorder.start();
+            adminRecordStartedAt = Date.now();
+            bindAdminLivePreview();
+            clearAdminTimer();
+            adminTimer = window.setInterval(paintAdminTimer, 200);
+            paintAdminTimer();
+        }).catch(function () {
+            releaseAdminTracks();
+            state.adminRecordPhase = "idle";
+            state.adminRecordError = mode === "video"
+                ? "Camera and microphone access is needed to record video. You can still upload a clip."
+                : "Microphone access is needed to record audio. You can still upload a clip.";
+            render();
+        });
+    }
+
+    function bindAdminLivePreview() {
+        var live = document.getElementById("admin-live-preview");
+        if (!live || !adminStream) return;
+        live.srcObject = adminStream;
+        live.muted = true;
+        var playAttempt = live.play();
+        if (playAttempt && typeof playAttempt.catch === "function") {
+            playAttempt.catch(function () {});
+        }
+    }
+
+    function openAdminScreen() {
+        if (!isBenCoach()) return;
+        ensureGuidanceClip();
+        setScreen("admin");
+    }
+
+    function adminLivePreviewHtml() {
+        var clip = liveGuidanceClip();
+        if (!clip) {
+            return '<div class="card admin-card">' +
+                "<h2>Currently Live on All Companions</h2>" +
+                '<p class="lead">No clip is live. Members see today’s written guidance.</p>' +
+                "</div>";
+        }
+        var mediaType = String(clip.media_type || "").toLowerCase();
+        var mediaTag = mediaType === "video"
+            ? '<video class="guidance-video" controls playsinline preload="metadata" src="' + escapeHtml(clip.public_url) + '"></video>'
+            : '<audio class="guidance-audio" controls preload="metadata" src="' + escapeHtml(clip.public_url) + '"></audio>';
+        return '<div class="card admin-card">' +
+            "<h2>Currently Live on All Companions</h2>" +
+            (clip.title ? "<p class=\"admin-live-title\">" + escapeHtml(clip.title) + "</p>" : "") +
+            (clip.note ? '<p class="guidance-body">' + escapeHtml(clip.note) + "</p>" : "") +
+            mediaTag +
+            '<button class="btn secondary" type="button" data-action="remove-guidance-clip"' +
+            (state.guidanceUploadBusy ? " disabled" : "") + ">Remove</button>" +
+            "</div>";
+    }
+
+    function adminMediaRowHtml(target) {
+        var isPrivate = target === "private";
+        var fileId = isPrivate ? "private-clip-file" : "guidance-clip-file";
+        var fileName = isPrivate ? state.privateUploadFileName : state.guidanceUploadFileName;
+        var activeTarget = state.adminRecordTarget === "private" ? "private" : "community";
+        var active = activeTarget === (isPrivate ? "private" : "community");
+        var recording = active && state.adminRecordPhase === "recording";
+        var preview = active && state.adminRecordPhase === "preview" && adminPreviewUrl;
+        var mode = active ? state.adminRecordMode : "";
+        var html = '<div class="card admin-card admin-media-card">' +
+            '<div class="admin-media-row" role="group" aria-label="Clip options">' +
+            '<button class="btn secondary" type="button" data-action="record-admin-audio">Record Audio</button>' +
+            '<button class="btn secondary" type="button" data-action="record-admin-video">Record Video</button>' +
+            '<label class="btn secondary admin-upload-btn">Upload' +
+            '<input id="' + fileId + '" type="file" accept="audio/*,video/*">' +
+            "</label></div>";
+        if (!recorderSupported()) {
+            html += '<p class="hint">Recording is not available in this browser. You can still upload a clip.</p>';
+        }
+        if (recording || preview) {
+            html += '<p class="admin-timer" id="admin-record-timer">' +
+                formatAdminTimer(state.adminRecordMs) + "</p>";
+            if (mode === "video" && recording) {
+                html += '<video id="admin-live-preview" class="admin-live-preview" autoplay muted playsinline></video>';
+            }
+            if (preview) {
+                html += mode === "video"
+                    ? '<video class="guidance-video" controls playsinline src="' + escapeHtml(adminPreviewUrl) + '"></video>'
+                    : '<audio class="guidance-audio" controls src="' + escapeHtml(adminPreviewUrl) + '"></audio>';
+            }
+            if (recording) {
+                html += '<button class="btn" type="button" data-action="stop-admin-record">Stop</button>';
+            } else if (preview) {
+                html += '<button class="btn" type="button" data-action="rerecord-admin-' + escapeHtml(mode) + '">Re-record</button>';
+            }
+        }
+        if (fileName) html += '<p class="hint">' + escapeHtml(fileName) + "</p>";
+        return html + "</div>";
+    }
+
+    function communityAdminHtml() {
+        var live = Boolean(liveGuidanceClip());
+        return '<p class="kicker">Community Message</p>' +
+            "<h1>Homepage message for everyone.</h1>" +
+            adminLivePreviewHtml() +
+            adminMediaRowHtml("community") +
+            '<div class="card admin-card">' +
+            '<input id="guidance-clip-title" type="text" maxlength="80" placeholder="Optional title" value="' +
+            escapeHtml(state.guidanceUploadTitle || "") + '">' +
+            '<input id="guidance-clip-note" type="text" maxlength="140" placeholder="Optional note" value="' +
+            escapeHtml(state.guidanceUploadNote || "") + '">' +
+            '<button class="btn" type="button" data-action="publish-guidance-clip"' +
+            (state.guidanceUploadBusy ? " disabled" : "") + ">" +
+            (state.guidanceUploadBusy ? "Uploading..." : (live ? "Replace Homepage clip" : "Publish to Homepage")) + "</button>" +
+            (state.adminRecordError && state.adminRecordTarget !== "private" ? '<p class="error">' + escapeHtml(state.adminRecordError) + "</p>" : "") +
+            (state.guidanceUploadStatus ? '<p class="guidance-upload-status" role="status">' +
+                escapeHtml(state.guidanceUploadStatus) + "</p>" : "") +
+            "</div>";
+    }
+
+    function privateRecipientOptionsHtml() {
+        var clients = window.ALTIORA_CLIENTS || [];
+        var html = '<option value="">Choose a member…</option>';
+        clients.forEach(function (client) {
+            var key = clientRecipientKey(client);
+            var label = firstNameOf(client.name) + " · " + client.code;
+            html += '<option value="' + escapeHtml(key) + '"' +
+                (state.privateRecipientKey === key ? " selected" : "") + ">" +
+                escapeHtml(label) + "</option>";
+        });
+        return html;
+    }
+
+    function sentPrivateListHtml() {
+        if (!state.sentPrivateReady) {
+            return '<p class="admin-empty">Loading sent messages…</p>';
+        }
+        if (!state.sentPrivateMessages.length) {
+            return '<p class="admin-empty">No private messages sent yet.</p>';
+        }
+        return state.sentPrivateMessages.map(function (message) {
+            var preview = String(message.title || message.body || "").trim();
+            if (preview.length > 90) preview = preview.slice(0, 87) + "…";
+            var mediaType = String(message.media_type || "text").toLowerCase();
+            return '<div class="sent-item">' +
+                "<strong>" + escapeHtml(message.recipient_name || "Member") + "</strong>" +
+                '<p class="private-date">' + escapeHtml(formatPostWhen(message.created_at)) + "</p>" +
+                (preview ? "<p>" + escapeHtml(preview) + "</p>" : "") +
+                '<span class="media-badge">' + escapeHtml(mediaType) + "</span>" +
+                '<button class="tiny-btn danger" type="button" data-private-delete="' +
+                escapeHtml(message.id) + '">Delete</button>' +
+                "</div>";
+        }).join("");
+    }
+
+    function privateAdminHtml() {
+        return '<p class="kicker">Private 1-on-1 Message</p>' +
+            "<h1>To one member.</h1>" +
+            '<p class="lead">Only this member will see it.</p>' +
+            '<div class="card admin-card">' +
+            '<label for="private-recipient">Recipient</label>' +
+            '<select id="private-recipient">' + privateRecipientOptionsHtml() + "</select>" +
+            '<label for="private-title">Optional title</label>' +
+            '<input id="private-title" type="text" maxlength="120" value="' +
+            escapeHtml(state.privateTitle || "") + '">' +
+            '<label for="private-body">Message</label>' +
+            '<textarea id="private-body" maxlength="1000" placeholder="Write a private note…">' +
+            escapeHtml(state.privateBody || "") + "</textarea>" +
+            "</div>" +
+            adminMediaRowHtml("private") +
+            '<div class="card admin-card">' +
+            '<button class="btn" type="button" data-action="send-private-message"' +
+            (state.privateUploadBusy ? " disabled" : "") + ">" +
+            (state.privateUploadBusy ? "Sending..." : "Send Private Message") + "</button>" +
+            (state.adminRecordError && state.adminRecordTarget === "private" ? '<p class="error">' + escapeHtml(state.adminRecordError) + "</p>" : "") +
+            (state.privateUploadStatus ? '<p class="guidance-upload-status" role="status">' +
+                escapeHtml(state.privateUploadStatus) + "</p>" : "") +
+            "</div>" +
+            '<div class="card admin-card">' +
+            "<h2>Sent Private Messages</h2>" +
+            sentPrivateListHtml() +
+            "</div>";
+    }
+
+    function renderAdmin() {
+        if (!isBenCoach()) {
+            setScreen("home");
+            return;
+        }
+        ensureGuidanceClip();
+        ensureSentPrivateMessages();
+        ensureRecipientKeys();
+        viewEl.innerHTML =
+            '<button class="btn secondary admin-back" type="button" data-nav="home">← Back to Home</button>' +
+            '<p class="kicker">Administrator</p>' +
+            '<div class="admin-toggle" role="tablist" aria-label="Administrator modes">' +
+            '<button type="button" class="' + (state.adminPanel === "community" ? "selected" : "") +
+            '" data-admin-panel="community">Community Message</button>' +
+            '<button type="button" class="' + (state.adminPanel === "private" ? "selected" : "") +
+            '" data-admin-panel="private">Private 1-on-1 Message</button>' +
+            "</div>" +
+            (state.adminPanel === "private" ? privateAdminHtml() : communityAdminHtml());
+        if (state.adminRecordPhase === "recording") bindAdminLivePreview();
+    }
+
+    function publishGuidanceClip() {
+        if (!isBenCoach() || state.guidanceUploadBusy) return;
+        captureGuidanceUploadDraft();
+        if (!guidanceUploadFile) {
+            state.guidanceUploadStatus = "Record or choose a clip first.";
+            render();
+            return;
+        }
+        if (guidanceUploadFile.size > GUIDANCE_CLIP_MAX_BYTES) {
+            state.guidanceUploadStatus = "That clip is over 50 MB. Choose a smaller file.";
+            render();
+            return;
+        }
+        var session = getSession();
+        if (!session || !window.AltioraCloud || typeof window.AltioraCloud.uploadGuidanceClip !== "function") {
+            state.guidanceUploadStatus = "Could not publish the clip. Try again in a moment.";
+            render();
+            return;
+        }
+        state.guidanceUploadBusy = true;
+        state.guidanceUploadStatus = "Uploading...";
+        render();
+        window.AltioraCloud.clientKey(session.email, session.code).then(function (key) {
+            return window.AltioraCloud.uploadGuidanceClip(
+                key,
+                guidanceUploadFile,
+                state.guidanceUploadTitle,
+                state.guidanceUploadNote,
+                todayKey()
+            );
+        }).then(function (clip) {
+            state.guidanceUploadBusy = false;
+            if (!clip) {
+                state.guidanceUploadStatus = "Could not publish the clip. Try again in a moment.";
+                render();
+                return;
+            }
+            guidanceUploadFile = null;
+            state.guidanceUploadFileName = "";
+            guidanceClipFetched = true;
+            state.guidanceUploadStatus = "Published to all Companions";
+            if (window.AltioraCloud && typeof window.AltioraCloud.fetchLatestGuidanceClip === "function") {
+                return window.AltioraCloud.fetchLatestGuidanceClip().then(function (latest) {
+                    state.guidanceClip = latest || clip;
+                    render();
+                });
+            }
+            state.guidanceClip = clip;
+            render();
+        }).catch(function () {
+            state.guidanceUploadBusy = false;
+            state.guidanceUploadStatus = "Could not publish the clip. Try again in a moment.";
+            render();
+        });
+    }
+
+    function removeGuidanceClip() {
+        if (!isBenCoach() || state.guidanceUploadBusy) return;
+        var clip = liveGuidanceClip();
+        var clipDate = clip && clip.clip_date ? clip.clip_date : todayKey();
+        var session = getSession();
+        if (!session || !window.AltioraCloud || typeof window.AltioraCloud.deleteGuidanceClip !== "function") {
+            state.guidanceUploadStatus = "Could not remove the clip. Try again in a moment.";
+            render();
+            return;
+        }
+        state.guidanceUploadBusy = true;
+        state.guidanceUploadStatus = "Removing clip...";
+        render();
+        window.AltioraCloud.clientKey(session.email, session.code).then(function (key) {
+            return window.AltioraCloud.deleteGuidanceClip(key, clipDate);
+        }).then(function (result) {
+            state.guidanceUploadBusy = false;
+            if (!result) {
+                state.guidanceUploadStatus = "Could not remove the clip. Try again in a moment.";
+                render();
+                return;
+            }
+            state.guidanceClip = null;
+            guidanceClipFetched = true;
+            state.guidanceUploadStatus = "";
+            render();
+        }).catch(function () {
+            state.guidanceUploadBusy = false;
+            state.guidanceUploadStatus = "Could not remove the clip. Try again in a moment.";
+            render();
+        });
+    }
+
+    function toggleLiveGuidanceMedia() {
+        var media = liveGuidanceMedia();
+        if (!media) return;
+        captureVisibleDraft();
+        if (!media.paused) {
+            media.pause();
+            state.listenId = null;
+            paintGuidanceListenButton();
+            return;
+        }
+        stopDictation();
+        stopSpeech();
+        var playAttempt = media.play();
+        state.listenId = "guidance-today";
+        paintGuidanceListenButton();
+        if (playAttempt && typeof playAttempt.catch === "function") {
+            playAttempt.catch(function () {
+                state.listenId = null;
+                paintGuidanceListenButton();
+            });
+        }
+    }
+
+    function playGuidanceClip(entry, audioUrl) {
+        if (typeof window.Audio !== "function") {
+            speakOrStop("guidance-today", guidanceSpokenText(entry));
+            return;
+        }
+        if (!guidanceAudio) guidanceAudio = new window.Audio();
+        guidanceAudio.onended = function () {
+            if (state.listenId === "guidance-today") {
+                state.listenId = null;
+                render();
+            }
+        };
+        guidanceAudio.onerror = function () {
+            if (state.listenId !== "guidance-today") return;
+            state.listenId = null;
+            speakOrStop("guidance-today", guidanceSpokenText(entry));
+        };
+        try {
+            guidanceAudio.pause();
+        } catch (err) {}
+        guidanceAudio.src = audioUrl;
+        state.listenId = "guidance-today";
+        var playAttempt = guidanceAudio.play();
+        if (playAttempt && typeof playAttempt.catch === "function") {
+            playAttempt.catch(function () {
+                if (state.listenId !== "guidance-today") return;
+                state.listenId = null;
+                speakOrStop("guidance-today", guidanceSpokenText(entry));
+            });
+        }
+        render();
+    }
+
+    function toggleGuidanceListen() {
+        if (liveGuidanceClip()) {
+            toggleLiveGuidanceMedia();
+            return;
+        }
+        var entry = todaysGuidance();
+        if (!entry) return;
+        captureVisibleDraft();
+        if (state.listenId === "guidance-today") {
+            stopSpeech();
+            render();
+            return;
+        }
+        stopDictation();
+        stopSpeech();
+        var audioUrl = guidanceAudioUrl(entry);
+        if (audioUrl) {
+            playGuidanceClip(entry, audioUrl);
+            return;
+        }
+        speakOrStop("guidance-today", guidanceSpokenText(entry));
     }
 
     function listenButton(id, text) {
@@ -799,6 +1920,324 @@
     function listenHeading(tag, text, listenId, listenText) {
         var spoken = listenText || text;
         return '<div class="listen-row"><' + tag + ">" + text + "</" + tag + ">" + listenButton(listenId, spoken) + "</div>";
+    }
+
+    function speechRecognitionCtor() {
+        return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    }
+
+    function dictateNoteHtml(fieldId) {
+        var note = state.dictateNote || {};
+        var text = note.fieldId === fieldId ? String(note.text || "") : "";
+        var listening = state.dictateId === fieldId;
+        if (listening && !text) text = "Listening… tap the mic again to stop.";
+        return '<p class="dictate-status" id="dictate-status-' + escapeHtml(fieldId) + '" role="status"' +
+            (text ? "" : " hidden") + ">" + escapeHtml(text) + "</p>";
+    }
+
+    function dictateField(fieldHtml, fieldId, label) {
+        var listening = state.dictateId === fieldId;
+        var idleLabel = "Speak into " + label;
+        return '<div class="dictate-field">' +
+            '<div class="dictate-wrap' + (listening ? " listening" : "") + '">' +
+            fieldHtml +
+            '<button class="dictate-btn' + (listening ? " listening" : "") + '" type="button" data-dictate="' +
+            escapeHtml(fieldId) + '" data-dictate-label="' + escapeHtml(idleLabel) + '" aria-label="' +
+            escapeHtml(listening ? "Stop dictation" : idleLabel) + '" aria-pressed="' + (listening ? "true" : "false") + '">' +
+            (listening ? STOP_ICON : MIC_ICON) +
+            "</button></div>" +
+            dictateNoteHtml(fieldId) +
+            "</div>";
+    }
+
+    function joinDictation(base, spoken) {
+        var left = String(base || "");
+        var right = String(spoken || "").replace(/^\s+/, "");
+        if (!right) return left;
+        if (!left) return right;
+        if (/\s$/.test(left) || /^[.,!?;:]/.test(right)) return left + right;
+        return left + " " + right;
+    }
+
+    function dictateMessageForError(code) {
+        if (code === "not-allowed" || code === "service-not-allowed") {
+            return MIC_BLOCKED_MESSAGE;
+        }
+        if (code === "no-speech") {
+            return "No speech was heard. Tap the mic to try again.";
+        }
+        if (code === "network") {
+            return "Voice dictation needs a network connection right now. You can still type.";
+        }
+        if (code === "audio-capture") {
+            return "No microphone was found. You can still type.";
+        }
+        if (code === "aborted") return "";
+        return "Dictation paused. You can still type, or tap the mic to try again.";
+    }
+
+    function paintDictateButtons() {
+        Array.prototype.forEach.call(document.querySelectorAll("[data-dictate]"), function (btn) {
+            var id = btn.getAttribute("data-dictate");
+            var on = state.dictateId === id;
+            var idleLabel = btn.getAttribute("data-dictate-label") || "Start dictation";
+            btn.classList.toggle("listening", on);
+            btn.setAttribute("aria-pressed", on ? "true" : "false");
+            btn.setAttribute("aria-label", on ? "Stop dictation" : idleLabel);
+            btn.innerHTML = on ? STOP_ICON : MIC_ICON;
+            var wrap = btn.closest(".dictate-wrap");
+            if (wrap) wrap.classList.toggle("listening", on);
+        });
+    }
+
+    function showDictateNote(fieldId, text) {
+        state.dictateNote = { fieldId: fieldId || "", text: text || "" };
+        Array.prototype.forEach.call(document.querySelectorAll(".dictate-status"), function (el) {
+            el.hidden = true;
+            el.textContent = "";
+        });
+        if (!fieldId || !text) return;
+        var status = document.getElementById("dictate-status-" + fieldId);
+        if (!status) return;
+        status.hidden = false;
+        status.textContent = text;
+    }
+
+    function applyDictationText(fieldId, spoken) {
+        var field = document.getElementById(fieldId);
+        if (!field) return;
+        dictateSession.applying = true;
+        field.value = joinDictation(dictateSession.baseText, spoken);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+        dictateSession.applying = false;
+    }
+
+    function nextDictateRequest() {
+        dictateSession.requestId += 1;
+        return dictateSession.requestId;
+    }
+
+    function isCurrentDictateRequest(requestId, fieldId) {
+        return dictateSession.requestId === requestId && dictateSession.pendingFieldId === fieldId;
+    }
+
+    function stopStreamTracks(stream) {
+        if (!stream || typeof stream.getTracks !== "function") return;
+        stream.getTracks().forEach(function (track) {
+            try {
+                track.stop();
+            } catch (err) {}
+        });
+    }
+
+    function queryMicrophonePermission() {
+        if (!(navigator.permissions && typeof navigator.permissions.query === "function")) {
+            return Promise.resolve("");
+        }
+        var queried;
+        try {
+            queried = navigator.permissions.query({ name: "microphone" });
+        } catch (err) {
+            return Promise.resolve("");
+        }
+        if (!queried || typeof queried.then !== "function") {
+            return Promise.resolve("");
+        }
+        return queried.then(function (status) {
+            return status && status.state ? String(status.state) : "";
+        }, function () {
+            return "";
+        });
+    }
+
+    function microphoneErrorName(err) {
+        if (!err) return "";
+        return String(err.name || err.code || "");
+    }
+
+    function microphoneRequestMessage(err) {
+        var name = microphoneErrorName(err);
+        if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
+            return MIC_BLOCKED_MESSAGE;
+        }
+        if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+            return MIC_MISSING_MESSAGE;
+        }
+        return MIC_FALLBACK_MESSAGE;
+    }
+
+    function stopDictation() {
+        nextDictateRequest();
+        dictateSession.pendingFieldId = null;
+        dictateSession.wanted = false;
+        var recognition = dictateSession.recognition;
+        dictateSession.recognition = null;
+        dictateSession.fieldId = null;
+        state.dictateId = null;
+        var noteText = state.dictateNote ? String(state.dictateNote.text || "") : "";
+        if (noteText.indexOf("Listening") === 0 || noteText.indexOf("Requesting microphone") === 0) {
+            state.dictateNote = { fieldId: "", text: "" };
+        }
+        if (recognition) {
+            recognition.onresult = null;
+            recognition.onerror = null;
+            recognition.onend = null;
+            try {
+                recognition.stop();
+            } catch (err) {}
+            try {
+                recognition.abort();
+            } catch (err2) {}
+        }
+        paintDictateButtons();
+    }
+
+    function beginSpeechRecognition(fieldId) {
+        var field = document.getElementById(fieldId);
+        if (!field) return;
+
+        var Ctor = speechRecognitionCtor();
+        if (!Ctor) {
+            showDictateNote(fieldId, "Voice dictation is not available in this browser. You can still type.");
+            return;
+        }
+
+        var recognition;
+        try {
+            recognition = new Ctor();
+        } catch (err) {
+            showDictateNote(fieldId, "Voice dictation is not available in this browser. You can still type.");
+            return;
+        }
+
+        dictateSession.recognition = recognition;
+        dictateSession.fieldId = fieldId;
+        dictateSession.baseText = field.value;
+        dictateSession.wanted = true;
+        state.dictateId = fieldId;
+        recognition.lang = document.documentElement.lang || "en-CA";
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+
+        recognition.onresult = function (event) {
+            if (dictateSession.fieldId !== fieldId) return;
+            var finals = "";
+            var interim = "";
+            for (var i = 0; i < event.results.length; i += 1) {
+                var piece = event.results[i][0] && event.results[i][0].transcript ? event.results[i][0].transcript : "";
+                if (event.results[i].isFinal) finals += piece;
+                else interim += piece;
+            }
+            var spoken = String(finals || "");
+            if (interim) {
+                if (spoken && !/\s$/.test(spoken)) spoken += " ";
+                spoken += interim;
+            }
+            applyDictationText(fieldId, spoken);
+        };
+
+        recognition.onerror = function (event) {
+            var code = event && event.error ? event.error : "";
+            if (code === "aborted") return;
+            var message = dictateMessageForError(code);
+            stopDictation();
+            if (message) showDictateNote(fieldId, message);
+        };
+
+        recognition.onend = function () {
+            if (!dictateSession.wanted || dictateSession.recognition !== recognition) return;
+            var liveField = document.getElementById(fieldId);
+            if (liveField) dictateSession.baseText = liveField.value;
+            try {
+                recognition.start();
+            } catch (err) {
+                stopDictation();
+                showDictateNote(fieldId, "Dictation paused. You can still type, or tap the mic to try again.");
+            }
+        };
+
+        paintDictateButtons();
+        showDictateNote(fieldId, "Listening… tap the mic again to stop.");
+        try {
+            recognition.start();
+        } catch (err) {
+            stopDictation();
+            showDictateNote(fieldId, "Could not start the microphone. You can still type.");
+        }
+    }
+
+    function requestMicThenDictate(fieldId, requestId) {
+        if (!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function")) {
+            if (!isCurrentDictateRequest(requestId, fieldId)) return;
+            dictateSession.pendingFieldId = null;
+            beginSpeechRecognition(fieldId);
+            return;
+        }
+
+        showDictateNote(fieldId, MIC_REQUESTING_MESSAGE);
+
+        var mediaPromise;
+        try {
+            mediaPromise = navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch (err) {
+            if (!isCurrentDictateRequest(requestId, fieldId)) return;
+            dictateSession.pendingFieldId = null;
+            showDictateNote(fieldId, microphoneRequestMessage(err));
+            return;
+        }
+
+        Promise.resolve(mediaPromise).then(function (stream) {
+            stopStreamTracks(stream);
+            if (!isCurrentDictateRequest(requestId, fieldId)) return;
+            dictateSession.pendingFieldId = null;
+            beginSpeechRecognition(fieldId);
+        }, function (err) {
+            if (!isCurrentDictateRequest(requestId, fieldId)) return;
+            dictateSession.pendingFieldId = null;
+            showDictateNote(fieldId, microphoneRequestMessage(err));
+        });
+    }
+
+    function startDictation(fieldId) {
+        var field = document.getElementById(fieldId);
+        if (!field) return;
+
+        if (state.dictateId === fieldId || dictateSession.pendingFieldId === fieldId) {
+            stopDictation();
+            showDictateNote(fieldId, "");
+            return;
+        }
+
+        stopDictation();
+        stopSpeech();
+
+        if (!speechRecognitionCtor()) {
+            showDictateNote(fieldId, "Voice dictation is not available in this browser. You can still type.");
+            return;
+        }
+
+        var requestId = nextDictateRequest();
+        dictateSession.pendingFieldId = fieldId;
+
+        queryMicrophonePermission().then(function (permissionState) {
+            if (!isCurrentDictateRequest(requestId, fieldId)) return;
+
+            if (permissionState === "granted") {
+                dictateSession.pendingFieldId = null;
+                beginSpeechRecognition(fieldId);
+                return;
+            }
+
+            if (permissionState === "denied") {
+                dictateSession.pendingFieldId = null;
+                showDictateNote(fieldId, MIC_BLOCKED_MESSAGE);
+                return;
+            }
+
+            requestMicThenDictate(fieldId, requestId);
+        });
     }
 
     function speakOrStop(id, text) {
@@ -1002,7 +2441,7 @@
             var sleep = day.sleep || {};
             lines.push("");
             lines.push(formatLongDate(key) + " (" + key + ")");
-            if (!dayHasCheckIn(day) && !(morning.moves && morning.moves.length)) {
+            if (!dayHasCheckIn(day) && !(morning.moves && morning.moves.length) && !sleepUnloadText(day)) {
                 lines.push("  No check-in saved.");
                 return;
             }
@@ -1017,12 +2456,14 @@
                     (midday.note ? " — " + midday.note : ""));
             }
             appendIf(lines, "  Evening mood & energy", moodEnergySummary(evening));
-            appendIf(lines, "  Win / did well", evening.didWell);
+            appendIf(lines, "  What went well, and what would you repeat?", evening.reflection);
+            if (!evening.reflection) appendIf(lines, "  Win / did well", evening.didWell);
             appendIf(lines, "  Where it got hard", evening.slipped);
             appendIf(lines, "  What would help next time", evening.helpNext);
-            appendIf(lines, "  Repeat", evening.repeat);
+            if (!evening.reflection) appendIf(lines, "  Repeat", evening.repeat);
             appendIf(lines, "  Morning goals before sleep", sleep.goalsNote);
-            appendIf(lines, "  Journal before sleep", sleep.journal);
+            appendIf(lines, "  Journal", sleep.journal);
+            appendIf(lines, "  Parked for tomorrow", day.sleepUnload);
         });
         lines.push("");
         lines.push("For the week ahead:");
@@ -1148,15 +2589,21 @@
     }
 
     function backupCardHtml() {
-        return '<div class="card backup-card">' +
-            "<h2>Export / Import Backup (.json)</h2>" +
-            '<p class="hint">Download a full copy of your Companion data, or restore from a backup file. This stays under your control.</p>' +
-            '<div class="btn-row">' +
-            '<button class="btn secondary" type="button" data-action="export-backup">Export backup</button>' +
-            '<button class="btn secondary" type="button" data-action="import-backup">Import backup</button>' +
-            "</div>" +
+        return '<div class="backup-quiet">' +
+            '<button class="text-btn backup-toggle" type="button" data-action="toggle-backup" aria-expanded="' +
+            (state.backupOpen ? "true" : "false") + '">Backup</button>' +
+            (state.backupOpen
+                ? '<div class="card backup-card">' +
+                    "<h2>Export / Import Backup (.json)</h2>" +
+                    '<div class="btn-row">' +
+                    '<button class="btn secondary" type="button" data-action="export-backup">Export backup</button>' +
+                    '<button class="btn secondary" type="button" data-action="import-backup">Import backup</button>' +
+                    "</div>" +
+                    (state.backupFlash ? '<p class="copy-status" role="status">' + escapeHtml(state.backupFlash) + "</p>" : "") +
+                    "</div>"
+                : "") +
             '<input class="hidden" id="backup-file" type="file" accept="application/json,.json">' +
-            (state.backupFlash ? '<p class="copy-status" role="status">' + escapeHtml(state.backupFlash) + "</p>" : "") +
+            (!state.backupOpen && state.backupFlash ? '<p class="copy-status" role="status">' + escapeHtml(state.backupFlash) + "</p>" : "") +
             "</div>";
     }
 
@@ -1182,8 +2629,18 @@
         merged.todayQuote = sectionTime(remote) > sectionTime(local)
             ? (remote.todayQuote || local.todayQuote || null)
             : (local.todayQuote || remote.todayQuote || null);
+        merged.sleepUnload = mergeDayText(local, remote, "sleepUnload");
+        merged.sleepUnloadDismissed = Boolean(local.sleepUnloadDismissed || remote.sleepUnloadDismissed);
         merged.updatedAt = Math.max(Number(local.updatedAt) || 0, Number(remote.updatedAt) || 0);
         return merged;
+    }
+
+    function mergeDayText(localDay, remoteDay, field) {
+        var localVal = String((localDay && localDay[field]) || "");
+        var remoteVal = String((remoteDay && remoteDay[field]) || "");
+        if (!localVal.trim()) return remoteVal;
+        if (!remoteVal.trim()) return localVal;
+        return sectionTime(remoteDay) > sectionTime(localDay) ? remoteVal : localVal;
     }
 
     function itemTime(item) {
@@ -1440,7 +2897,7 @@
     }
 
     function coachingBridgeHtml() {
-        return '<p class="coaching-bridge">Want to talk through your week 1-on-1? <a href="https://altiorawellness.ca/intake.html" target="_blank" rel="noopener">Book a coaching session with Ben</a></p>';
+        return '<p class="coaching-bridge">Want to talk through your week 1-on-1? <a href="../intake.html" target="_blank" rel="noopener">Book a coaching session with Ben</a></p>';
     }
 
     function myWhyCardHtml(profile) {
@@ -1462,9 +2919,13 @@
             "<h2>My why</h2>" +
             '<p class="my-why-prompt">Why are you showing up right now?</p>' +
             '<label class="sr-only" for="my-why-text">My why</label>' +
-            '<textarea id="my-why-text" name="myWhy" maxlength="' + MY_WHY_MAX + '" placeholder="e.g., To stay clear-headed, keep my word to myself, and show up steady for the people I love.">' +
-            escapeHtml(draft) +
-            "</textarea>" +
+            dictateField(
+                '<textarea id="my-why-text" name="myWhy" maxlength="' + MY_WHY_MAX + '" placeholder="e.g., To stay clear-headed, keep my word to myself, and show up steady for the people I love.">' +
+                escapeHtml(draft) +
+                "</textarea>",
+                "my-why-text",
+                "your why"
+            ) +
             '<div class="my-why-actions">' +
             '<button class="btn secondary my-why-save" type="button" data-action="save-my-why">Save</button>' +
             (saved ? '<button class="text-btn" type="button" data-action="cancel-my-why">Cancel</button>' : "") +
@@ -1752,7 +3213,6 @@
         }
         return '<div class="card calendar-card">' +
             "<h2>This month</h2>" +
-            '<p class="hint">Tap a date to add a plan or reminder.</p>' +
             '<div class="cal-head">' +
             '<div class="cal-nav"><button type="button" data-cal-nav="-1" aria-label="Previous month">Prev</button></div>' +
             "<strong>" + escapeHtml(monthLabel(year, month)) + "</strong>" +
@@ -1793,7 +3253,7 @@
             '<label for="plan-time">Optional time</label>' +
             '<input id="plan-time" name="time" type="time" value="' + escapeHtml(draft.time || "") + '">' +
             '<label for="plan-note">Optional note</label>' +
-            '<textarea id="plan-note" name="note" placeholder="' + DICTATION_HINT + '">' + escapeHtml(draft.note || "") + "</textarea>" +
+            dictateField('<textarea id="plan-note" name="note" placeholder="Optional note">' + escapeHtml(draft.note || "") + "</textarea>", "plan-note", "the plan note") +
             '<button class="btn" type="submit">' + (editing ? "Save plan" : "Add to this date") + "</button>" +
             (editing ? '<button class="btn secondary" type="button" data-action="cancel-plan-edit">Cancel</button>' : "") +
             "</form></div>";
@@ -1806,17 +3266,10 @@
         return "This month’s focus";
     }
 
-    function levelLead(level) {
-        if (level === "daily") return "Small promises for today. Keep them light enough to actually live.";
-        if (level === "yearly") return "A few directions for the year, wide enough to guide and close enough to practise.";
-        if (level === "lifetime") return "The longer horizon. These are doorways, not a scorecard.";
-        return "What you want this month to stand for. Daily moves can lean on this.";
-    }
-
     function renderGoalList(level) {
         var goals = getGoals()[level] || [];
         if (!goals.length) {
-            return '<p class="gentle-note">Nothing set yet. A starter below can open the first doorway.</p>';
+            return '<p class="gentle-note">Nothing set yet.</p>';
         }
         return goals.map(function (goal) {
             return '<div class="goal-item' + (goal.done ? " done" : "") + '">' +
@@ -1838,8 +3291,7 @@
         var editing = Boolean(state.goalEditId);
         viewEl.innerHTML =
             '<p class="kicker">Goals</p>' +
-            "<h1>Direction, held lightly.</h1>" +
-            '<p class="lead">Monthly stays in view. Daily, yearly, and lifetime are here when you want a wider or closer look.</p>' +
+            "<h1>Goals</h1>" +
             '<div class="goal-switcher four" role="tablist" aria-label="Goal levels">' +
             GOAL_LEVELS.map(function (item) {
                 var label = item.charAt(0).toUpperCase() + item.slice(1);
@@ -1848,16 +3300,21 @@
             "</div>" +
             '<div class="card">' +
             "<h2>" + escapeHtml(levelTitle(level)) + "</h2>" +
-            '<p class="lead" style="margin-bottom:12px;">' + escapeHtml(levelLead(level)) + "</p>" +
             renderGoalList(level) +
             '<form id="goal-form">' +
             '<label for="goal-text">' + (editing ? "Edit this intention" : "Add an intention") + "</label>" +
-            '<div class="starter-chips">' +
-            (GOAL_STARTERS[level] || []).map(function (chip) {
-                return '<button class="chip starter" type="button" data-goal-starter="' + escapeHtml(chip) + '">' + escapeHtml(chip) + "</button>";
-            }).join("") +
-            "</div>" +
-            '<input id="goal-text" name="text" type="text" required placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(draft.text || "") + '">' +
+            dropdownHtml({
+                id: "goal-starter",
+                ariaLabel: "Intention starters",
+                placeholder: "Choose a starter…",
+                options: stringOptions(GOAL_STARTERS[level] || []),
+                selected: (GOAL_STARTERS[level] || []).indexOf(draft.text) !== -1 ? draft.text : "",
+                multi: false,
+                optionAttrs: function (opt) {
+                    return 'data-goal-starter="' + escapeHtml(opt.value) + '"';
+                }
+            }) +
+            dictateField('<input id="goal-text" name="text" type="text" required placeholder="Your intention" value="' + escapeHtml(draft.text || "") + '">', "goal-text", "this intention") +
             (level === "monthly" || level === "daily"
                 ? '<label for="goal-date">Optional target date</label><input id="goal-date" name="targetDate" type="date" value="' + escapeHtml(draft.targetDate || "") + '">'
                 : "") +
@@ -1869,25 +3326,30 @@
     }
 
     function renderToday(profile) {
+        ensureGuidanceClip();
         var key = todayKey();
         var day = getDay(key);
         var morningDone = Boolean(day.morning && day.morning.complete);
         var middayDone = Boolean(day.midday && day.midday.complete);
-        var eveningDone = Boolean(day.evening && day.evening.complete);
-        var sleepDone = Boolean(day.sleep && day.sleep.complete);
+        var eveningDone = Boolean((day.evening && day.evening.complete) || (day.sleep && day.sleep.complete) || sleepUnloadText(day));
         var suggested = suggestedFlow();
 
         var movesHtml = "";
         if (day.morning && day.morning.moves && day.morning.moves.length) {
             var savedAt = day.morning.movesSavedAt;
             var saveLabel = state.movesSaveFlash ? "Saved ✓" : "Save Today's Moves";
+            var firstMove = firstMorningMove(day);
             movesHtml =
                 '<div class="card">' +
                 "<h2>Today’s moves</h2>" +
                 day.morning.moves.map(function (move, index) {
-                    return '<label class="move' + (move.done ? " done" : "") + '">' +
+                    var row = '<label class="move' + (move.done ? " done" : "") + '">' +
                         '<input type="checkbox" data-move="' + index + '"' + (move.done ? " checked" : "") + ">" +
                         "<span>" + escapeHtml(move.text) + "</span></label>";
+                    if (index === 0 && firstMove && (!firstMove.done || state.focusNote)) {
+                        row += focusTimerHtml(firstMove);
+                    }
+                    return row;
                 }).join("") +
                 '<button class="btn' + (state.movesSaveFlash ? " saved" : "") + '" type="button" data-action="save-moves">' + saveLabel + "</button>" +
                 (savedAt ? '<p class="save-status" role="status">Saved to History · ' + escapeHtml(formatClock(savedAt)) + "</p>" : "") +
@@ -1897,21 +3359,20 @@
         viewEl.innerHTML =
             '<p class="kicker">' + escapeHtml(formatLongDate(key)) + "</p>" +
             "<h1>" + greetingForHour() + ", " + escapeHtml(profile.name.split(" ")[0]) + ".</h1>" +
-            '<p class="lead">A quiet place to return to what you chose.</p>' +
-            monthlyFocusHtml() +
             '<p class="momentum">' + escapeHtml(momentumLine()) + "</p>" +
             '<div class="value-pills">' + profile.values.map(function (value) {
                 return "<span>" + escapeHtml(value) + "</span>";
             }).join("") + "</div>" +
+            currentFocusHtml() +
             '<button class="reset-card" type="button" data-action="open-reset">' +
             "<strong>Reset</strong>" +
             "<small>A one-minute pause for a hard moment, urge, or stress.</small>" +
             "</button>" +
+            '<button class="today-message-link" type="button" data-action="open-home-message">Today\'s Message from Ben →</button>' +
             '<div class="stack" style="margin-top:18px;">' +
             flowCard("morning", "Morning", morningDone ? "Direction set for today" : "Values, a Stoic line, and today’s direction", morningDone, suggested === "morning") +
             flowCard("midday", "Midday", middayDone ? "Awareness check saved" : "Where did your mind just go?", middayDone, suggested === "midday") +
-            flowCard("evening", "Evening", eveningDone ? "Review saved" : "A short look back at the day", eveningDone, suggested === "evening") +
-            flowCard("sleep", "Reflections Before Sleep", sleepDone ? "Bedtime reflection saved" : "Review this morning’s goals and journal before bed", sleepDone, suggested === "sleep") +
+            flowCard("evening", "Evening", eveningDone ? "Wind-down saved" : "Mood, a short look back, and rest", eveningDone, suggested === "evening") +
             "</div>" +
             movesHtml;
     }
@@ -1928,39 +3389,65 @@
     }
 
     function moodEnergyHtml(scope) {
+        var moodOptions = MOOD_LEVELS.map(function (level) {
+            return { value: String(level.value), label: level.value + " · " + level.label };
+        });
+        var energyOptions = ENERGY_LEVELS.map(function (level) {
+            return { value: String(level.value), label: level.value + " · " + level.label };
+        });
         return '<div class="mood-energy">' +
             '<p class="line-label">Mood</p>' +
-            '<div class="pill-row" role="group" aria-label="Mood">' +
-            MOOD_LEVELS.map(function (level) {
-                var on = Number(state.draft.mood) === level.value;
-                return '<button class="pill' + (on ? " selected" : "") + '" type="button" data-mood="' + level.value + '" data-scope="' + scope + '">' +
-                    "<span>" + level.value + "</span><small>" + escapeHtml(level.label) + "</small></button>";
-            }).join("") +
-            "</div>" +
+            dropdownHtml({
+                id: "mood-" + scope,
+                ariaLabel: "Mood",
+                placeholder: "Choose an option…",
+                options: moodOptions,
+                selected: state.draft.mood ? String(state.draft.mood) : "",
+                multi: false,
+                optionAttrs: function (opt) {
+                    return 'data-mood="' + escapeHtml(opt.value) + '" data-scope="' + escapeHtml(scope) + '"';
+                }
+            }) +
             '<p class="line-label">Energy</p>' +
-            '<div class="pill-row" role="group" aria-label="Energy">' +
-            ENERGY_LEVELS.map(function (level) {
-                var on = Number(state.draft.energy) === level.value;
-                return '<button class="pill' + (on ? " selected" : "") + '" type="button" data-energy="' + level.value + '" data-scope="' + scope + '">' +
-                    "<span>" + level.value + "</span><small>" + escapeHtml(level.label) + "</small></button>";
-            }).join("") +
-            "</div>" +
-            '<p class="hint">One tap is enough. You can skip this if you prefer.</p>' +
+            dropdownHtml({
+                id: "energy-" + scope,
+                ariaLabel: "Energy",
+                placeholder: "Choose an option…",
+                options: energyOptions,
+                selected: state.draft.energy ? String(state.draft.energy) : "",
+                multi: false,
+                optionAttrs: function (opt) {
+                    return 'data-energy="' + escapeHtml(opt.value) + '" data-scope="' + escapeHtml(scope) + '"';
+                }
+            }) +
             "</div>";
     }
 
     function starterChipsHtml(field, chips, multi) {
         var current = String(state.draft[field] || "");
-        return '<div class="starter-chips" data-chip-field="' + escapeHtml(field) + '">' +
-            chips.map(function (chip) {
-                var on = multi ? current.indexOf(chip) !== -1 : current === chip;
-                return '<button class="chip starter' + (on ? " selected" : "") + '" type="button" data-chip="' + escapeHtml(chip) + '" data-chip-field="' + escapeHtml(field) + '"' + (multi ? ' data-chip-multi="1"' : "") + ">" + escapeHtml(chip) + "</button>";
-            }).join("") +
-            "</div>";
+        var selected = multi
+            ? chips.filter(function (chip) { return current.indexOf(chip) !== -1; })
+            : (chips.indexOf(current) !== -1 ? current : "");
+        return dropdownHtml({
+            id: "chip-" + field,
+            ariaLabel: field,
+            placeholder: multi ? "Choose any that fit…" : "Choose an option…",
+            options: stringOptions(chips),
+            selected: selected,
+            multi: Boolean(multi),
+            optionAttrs: function (opt) {
+                return 'data-chip="' + escapeHtml(opt.value) + '" data-chip-field="' + escapeHtml(field) + '"' +
+                    (multi ? ' data-chip-multi="1"' : "");
+            }
+        });
     }
 
     function optionalNoteField(id, name, value) {
-        return '<textarea id="' + id + '" name="' + name + '" placeholder="' + DICTATION_HINT + '">' + escapeHtml(value || "") + "</textarea>";
+        return dictateField(
+            '<textarea id="' + id + '" name="' + name + '" placeholder="Optional note">' + escapeHtml(value || "") + "</textarea>",
+            id,
+            "this note"
+        );
     }
 
     function levelLabel(levels, value) {
@@ -2002,8 +3489,23 @@
             direction: state.draft.direction || "",
             directionCustom: state.draft.directionCustom || "",
             move1: state.draft.move1 || "",
-            move2: state.draft.move2 || ""
+            move2: state.draft.move2 || "",
+            goDeeper: Boolean(state.morningGoDeeper)
         };
+    }
+
+    function morningDraftPayloadPreservingMoves() {
+        var payload = morningDraftPayload();
+        var stored = getDraftStore().morning || {};
+        if (!document.getElementById("move-1") && !payload.move1 && stored.move1) {
+            payload.move1 = stored.move1;
+            state.draft.move1 = stored.move1;
+        }
+        if (!document.getElementById("move-2") && !payload.move2 && stored.move2) {
+            payload.move2 = stored.move2;
+            state.draft.move2 = stored.move2;
+        }
+        return payload;
     }
 
     function eveningDraftPayload() {
@@ -2013,8 +3515,21 @@
             didWell: state.draft.didWell || "",
             slipped: state.draft.slipped || "",
             repeat: state.draft.repeat || "",
-            helpNext: state.draft.helpNext || ""
+            helpNext: state.draft.helpNext || "",
+            reflection: state.draft.reflection || "",
+            journal: state.draft.journal || "",
+            goalsNote: state.draft.goalsNote || "",
+            sleepUnload: state.draft.sleepUnload || ""
         };
+    }
+
+    function eveningReflectionText(evening) {
+        if (!evening) return "";
+        if (String(evening.reflection || "").trim()) return String(evening.reflection).trim();
+        var bits = [evening.didWell, evening.repeat, evening.slipped, evening.helpNext].map(function (value) {
+            return String(value || "").trim();
+        }).filter(Boolean);
+        return bits.join(" · ");
     }
 
     function restoreMorningDraft() {
@@ -2022,31 +3537,45 @@
         if (stored) {
             state.draft = stored;
             state.morningStep = stored.step || "greeting";
+            state.morningGoDeeper = Boolean(stored.goDeeper);
+            if (state.morningStep === "dichotomy") state.morningStep = "direction";
         } else {
             state.draft = {};
             state.morningStep = "greeting";
+            state.morningGoDeeper = false;
         }
     }
 
     function restoreEveningDraft() {
-        var stored = getDraftStore().evening;
-        var evening = getDay(todayKey()).evening || {};
+        var stored = getDraftStore().evening || getDraftStore().sleep;
+        var day = getDay(todayKey());
+        var evening = day.evening || {};
+        var sleep = day.sleep || {};
         if (stored) {
             state.draft = stored;
+            if (state.draft.reflection == null) state.draft.reflection = eveningReflectionText(evening);
+            if (state.draft.journal == null) state.draft.journal = sleep.journal || "";
+            if (state.draft.sleepUnload == null) state.draft.sleepUnload = day.sleepUnload || "";
             return;
         }
-        if (evening.complete) {
+        if (evening.complete || sleep.complete || sleepUnloadText(day)) {
             state.draft = {
                 mood: evening.mood || "",
                 energy: evening.energy || "",
                 didWell: evening.didWell || "",
                 slipped: evening.slipped || "",
                 repeat: evening.repeat || "",
-                helpNext: evening.helpNext || ""
+                helpNext: evening.helpNext || "",
+                reflection: eveningReflectionText(evening),
+                journal: sleep.journal || "",
+                goalsNote: sleep.goalsNote || "",
+                sleepUnload: day.sleepUnload || ""
             };
             return;
         }
-        state.draft = {};
+        state.draft = {
+            sleepUnload: day.sleepUnload || ""
+        };
     }
 
     function captureVisibleDraft() {
@@ -2061,8 +3590,10 @@
         var slipped = document.getElementById("slipped");
         var repeat = document.getElementById("repeat");
         var helpNext = document.getElementById("help-next");
+        var reflection = document.getElementById("evening-reflection");
         var goalsNote = document.getElementById("sleep-goals-note");
-        var journal = document.getElementById("sleep-journal");
+        var journal = document.getElementById("sleep-journal") || document.getElementById("evening-journal");
+        var sleepUnload = document.getElementById("sleep-unload");
         var myWhy = document.getElementById("my-why-text");
 
         if (myWhy) state.myWhyDraft = myWhy.value;
@@ -2077,8 +3608,10 @@
         if (slipped) state.draft.slipped = slipped.value;
         if (repeat) state.draft.repeat = repeat.value;
         if (helpNext) state.draft.helpNext = helpNext.value;
+        if (reflection) state.draft.reflection = reflection.value;
         if (goalsNote) state.draft.goalsNote = goalsNote.value;
         if (journal) state.draft.journal = journal.value;
+        if (sleepUnload) state.draft.sleepUnload = sleepUnload.value;
         captureGoalsDraft();
     }
 
@@ -2102,9 +3635,80 @@
         }
     }
 
+    function sleepUnloadText(day) {
+        return String((day && day.sleepUnload) || "").trim();
+    }
+
+    function parkedUnloadForToday() {
+        var today = getDay(todayKey());
+        if (today.sleepUnloadDismissed) return "";
+        return sleepUnloadText(getDay(shiftDateKey(todayKey(), -1)));
+    }
+
+    function parkedLastNightHtml() {
+        var text = parkedUnloadForToday();
+        if (!text) return "";
+        return '<div class="card parked-card">' +
+            '<p class="parked-kicker">Parked last night</p>' +
+            '<p class="parked-text">' + escapeHtml(text) + "</p>" +
+            '<div class="parked-actions">' +
+            '<button class="btn" type="button" data-action="use-parked-move">Use as today\'s first move</button>' +
+            '<button class="btn secondary" type="button" data-action="dismiss-parked-unload">Let it go</button>' +
+            "</div></div>";
+    }
+
+    function persistSleepUnloadToDay(value) {
+        var key = todayKey();
+        var day = getDay(key);
+        var next = String(value || "");
+        if (String(day.sleepUnload || "") === next) return;
+        day.sleepUnload = next;
+        saveDay(key, day);
+    }
+
+    function markParkedUnloadHandled() {
+        var key = todayKey();
+        var day = getDay(key);
+        day.sleepUnloadDismissed = true;
+        saveDay(key, day);
+        return day;
+    }
+
+    function applyParkedTextToFirstMove(text) {
+        var parked = String(text || "").trim();
+        if (!parked) return;
+        var key = todayKey();
+        var day = getDay(key);
+        if (day.morning && day.morning.complete) {
+            var moves = Array.isArray(day.morning.moves) ? day.morning.moves.slice() : [];
+            if (!moves.length) {
+                moves = [{ text: parked, done: false }];
+            } else {
+                var current = String(moves[0].text || "").trim();
+                if (!current) moves[0].text = parked;
+                else if (current !== parked) moves[0].text = current + "\n" + parked;
+            }
+            day.morning.moves = moves;
+            stampSection(day.morning);
+            day.sleepUnloadDismissed = true;
+            saveDay(key, day);
+            return;
+        }
+        captureVisibleDraft();
+        var moveField = document.getElementById("move-1");
+        var currentDraft = String((moveField && moveField.value) || state.draft.move1 || "").trim();
+        if (!currentDraft) state.draft.move1 = parked;
+        else if (currentDraft !== parked) state.draft.move1 = currentDraft + "\n" + parked;
+        else state.draft.move1 = currentDraft;
+        if (moveField) moveField.value = state.draft.move1;
+        persistFlowDraft("morning", morningDraftPayload());
+        markParkedUnloadHandled();
+    }
+
     function renderMorning(profile) {
         var key = todayKey();
         var day = getDay(key);
+        var parkedHtml = parkedLastNightHtml();
         if (day.morning && day.morning.complete && state.morningStep === "greeting") {
             renderMorningSummary(day);
             return;
@@ -2112,6 +3716,7 @@
 
         if (state.morningStep === "greeting") {
             viewEl.innerHTML =
+                parkedHtml +
                 '<p class="kicker">Morning</p>' +
                 myWhyCardHtml(profile) +
                 listenHeading("h1", "Are you ready to step into today aligned with these values?", "morning-ready", "Are you ready to step into today aligned with these values?") +
@@ -2133,10 +3738,11 @@
 
         if (state.morningStep === "pause") {
             viewEl.innerHTML =
+                parkedHtml +
                 '<p class="kicker">A pause</p>' +
-                listenHeading("h1", "Nothing needs to be forced.", "morning-pause", "Nothing needs to be forced. Set both feet on the ground. Feel the next breath arrive and leave. You do not have to be ready in any particular way. When you are willing to take the next small step, continue.") +
+                listenHeading("h1", "Nothing needs to be forced.", "morning-pause", "Nothing needs to be forced. Set both feet down. Take one breath.") +
                 '<div class="card">' +
-                "<p>Set both feet on the ground. Feel the next breath arrive and leave. You do not have to be ready in any particular way. When you are willing to take the next small step, continue.</p>" +
+                "<p>Set both feet down. Take one breath.</p>" +
                 "</div>" +
                 '<button class="btn" type="button" data-action="continue-after-pause">Continue</button>' +
                 backToTodayButton();
@@ -2146,12 +3752,14 @@
         if (state.morningStep === "quote") {
             var quote = state.draft.quote;
             viewEl.innerHTML =
+                parkedHtml +
                 '<p class="kicker">' + escapeHtml(quote.value) + "</p>" +
                 "<h1>A line to carry.</h1>" +
                 '<div class="card">' +
                 '<div class="listen-row"><p class="quote">“' + escapeHtml(quote.text) + "”</p>" +
                 listenButton("morning-quote", quote.text) + "</div>" +
                 '<p class="quote-meta">' + escapeHtml(quote.author) + " · " + escapeHtml(quote.source) + "</p>" +
+                goDeeperHtml() +
                 "</div>" +
                 '<button class="btn" type="button" data-action="after-quote">Continue</button>' +
                 backToTodayButton();
@@ -2159,39 +3767,30 @@
         }
 
         if (state.morningStep === "dichotomy") {
-            viewEl.innerHTML =
-                '<p class="kicker">Dichotomy of control</p>' +
-                listenHeading("h1", "Three lines for today.", "morning-dichotomy", "Three lines for today. What is within my control? What is outside my control, to release? Where will I place my focus?") +
-                '<p class="lead">Tap a starter, write a note, or leave a line blank. Any of those is enough.</p>' +
-                '<form class="card" id="dichotomy-form">' +
-                '<p class="line-label">Within my control</p>' +
-                starterChipsHtml("control", MORNING_CHIPS.control, false) +
-                optionalNoteField("control", "control", state.draft.control) +
-                '<p class="line-label">Outside my control, to release</p>' +
-                starterChipsHtml("release", MORNING_CHIPS.release, false) +
-                optionalNoteField("release", "release", state.draft.release) +
-                '<p class="line-label">Where I will place my focus</p>' +
-                starterChipsHtml("focus", MORNING_CHIPS.focus, false) +
-                optionalNoteField("focus", "focus", state.draft.focus) +
-                '<button class="btn" type="submit">Continue</button>' +
-                "</form>" +
-                backToTodayButton();
-            return;
+            state.morningStep = "direction";
+            state.morningGoDeeper = true;
         }
 
         if (state.morningStep === "direction") {
             viewEl.innerHTML =
+                parkedHtml +
                 '<p class="kicker">Direction</p>' +
                 listenHeading("h1", "What direction do you want today to head?", "morning-direction", "What direction do you want today to head?") +
                 '<div class="card">' +
-                '<div class="choice-list">' +
-                DIRECTIONS.map(function (item) {
-                    var on = state.draft.direction === item;
-                    return '<button class="choice' + (on ? " selected" : "") + '" type="button" data-direction="' + escapeHtml(item) + '">' + escapeHtml(item) + "</button>";
-                }).join("") +
-                "</div>" +
+                dropdownHtml({
+                    id: "direction",
+                    ariaLabel: "Direction",
+                    placeholder: "Choose an option…",
+                    options: stringOptions(DIRECTIONS),
+                    selected: DIRECTIONS.indexOf(state.draft.direction) !== -1 ? state.draft.direction : "",
+                    multi: false,
+                    optionAttrs: function (opt) {
+                        return 'data-direction="' + escapeHtml(opt.value) + '"';
+                    }
+                }) +
                 '<label for="direction-text">Or write your own</label>' +
-                '<input id="direction-text" type="text" placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.directionCustom || "") + '">' +
+                dictateField('<input id="direction-text" type="text" placeholder="Your own words" value="' + escapeHtml(state.draft.directionCustom || "") + '">', "direction-text", "your direction") +
+                (state.draft.ready === "not-yet" ? goDeeperHtml() : "") +
                 (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
                 '<button class="btn" type="button" data-action="save-direction">Continue</button>' +
                 "</div>" +
@@ -2202,21 +3801,27 @@
         if (state.morningStep === "moves") {
             var suggestions = MOVE_SUGGESTIONS[state.draft.direction] || DEFAULT_MOVE_SUGGESTIONS;
             viewEl.innerHTML =
-                '<p class="kicker">Concrete moves</p>' +
-                listenHeading("h1", "One or two things you will actually do.", "morning-moves", "One or two things you will actually do.") +
+                parkedHtml +
+                '<p class="kicker">Morning</p>' +
+                listenHeading("h1", "Today’s Moves", "morning-moves", "Today’s Moves") +
                 '<form class="card" id="moves-form">' +
-                "<h2>Today’s Moves</h2>" +
-                '<p class="hint">Tap a suggestion, or write your own.</p>' +
-                '<div class="starter-chips move-suggestions">' +
-                suggestions.map(function (item) {
-                    var on = state.draft.move1 === item || state.draft.move2 === item;
-                    return '<button class="chip starter' + (on ? " selected" : "") + '" type="button" data-move-suggestion="' + escapeHtml(item) + '">' + escapeHtml(item) + "</button>";
-                }).join("") +
-                "</div>" +
+                dropdownHtml({
+                    id: "move-suggestions",
+                    ariaLabel: "Move suggestions",
+                    placeholder: "Choose a suggestion…",
+                    options: stringOptions(suggestions),
+                    selected: suggestions.filter(function (item) {
+                        return state.draft.move1 === item || state.draft.move2 === item;
+                    }),
+                    multi: true,
+                    optionAttrs: function (opt) {
+                        return 'data-move-suggestion="' + escapeHtml(opt.value) + '"';
+                    }
+                }) +
                 '<label for="move-1">First move</label>' +
-                '<input id="move-1" name="move1" type="text" required placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.move1 || "") + '">' +
+                dictateField('<input id="move-1" name="move1" type="text" required placeholder="First move" value="' + escapeHtml(state.draft.move1 || "") + '">', "move-1", "the first move") +
                 '<label for="move-2">Second move, if you want one</label>' +
-                '<input id="move-2" name="move2" type="text" placeholder="' + DICTATION_HINT + '" value="' + escapeHtml(state.draft.move2 || "") + '">' +
+                dictateField('<input id="move-2" name="move2" type="text" placeholder="Optional second" value="' + escapeHtml(state.draft.move2 || "") + '">', "move-2", "the second move") +
                 '<button class="btn" type="submit">Save this morning</button>' +
                 "</form>" +
                 backToTodayButton();
@@ -2227,6 +3832,7 @@
         var morning = day.morning;
         var moodLine = moodEnergySummary(morning);
         viewEl.innerHTML =
+            parkedLastNightHtml() +
             '<p class="kicker">Morning</p>' +
             myWhyCardHtml(getProfile()) +
             "<h1>Today already has a direction.</h1>" +
@@ -2247,12 +3853,22 @@
             '<p class="kicker">Midday</p>' +
             listenHeading("h1", "Where did your mind just go, and is that where you chose to send it?", "midday-prompt", "Where did your mind just go, and is that where you chose to send it?") +
             '<form class="card" id="midday-form">' +
-            '<div class="choice-list">' +
-            '<button class="choice' + (state.draft.mind === "chosen" ? " selected" : "") + '" type="button" data-mind="chosen">I chose this</button>' +
-            '<button class="choice' + (state.draft.mind === "autopilot" ? " selected" : "") + '" type="button" data-mind="autopilot">Autopilot</button>' +
-            "</div>" +
+            dropdownHtml({
+                id: "midday-mind",
+                ariaLabel: "Where your mind went",
+                placeholder: "Choose an option…",
+                options: [
+                    { value: "chosen", label: "I chose this" },
+                    { value: "autopilot", label: "Autopilot" }
+                ],
+                selected: state.draft.mind || "",
+                multi: false,
+                optionAttrs: function (opt) {
+                    return 'data-mind="' + escapeHtml(opt.value) + '"';
+                }
+            }) +
             '<label for="midday-note">A short reflection</label>' +
-            '<textarea id="midday-note" name="note" placeholder="' + DICTATION_HINT + '">' + escapeHtml(state.draft.note || "") + "</textarea>" +
+            dictateField('<textarea id="midday-note" name="note" placeholder="A short note">' + escapeHtml(state.draft.note || "") + "</textarea>", "midday-note", "this reflection") +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<div class="reanchor">' +
             "<p><strong>Today’s direction.</strong> " + escapeHtml(morning.direction || "Not set yet.") + "</p>" +
@@ -2270,26 +3886,55 @@
         }).join(" · ");
     }
 
+    function goDeeperHtml() {
+        var open = Boolean(state.morningGoDeeper);
+        return '<div class="go-deeper">' +
+            '<button class="go-deeper-toggle" type="button" data-action="toggle-go-deeper" aria-expanded="' +
+            (open ? "true" : "false") + '">Go deeper</button>' +
+            (open
+                ? '<div class="go-deeper-panel" id="dichotomy-form">' +
+                    '<p class="line-label">Within my control</p>' +
+                    starterChipsHtml("control", MORNING_CHIPS.control, false) +
+                    optionalNoteField("control", "control", state.draft.control) +
+                    '<p class="line-label">Outside my control, to release</p>' +
+                    starterChipsHtml("release", MORNING_CHIPS.release, false) +
+                    optionalNoteField("release", "release", state.draft.release) +
+                    '<p class="line-label">Where I will place my focus</p>' +
+                    starterChipsHtml("focus", MORNING_CHIPS.focus, false) +
+                    optionalNoteField("focus", "focus", state.draft.focus) +
+                    "</div>"
+                : "") +
+            "</div>";
+    }
+
     function renderEvening() {
+        var day = getDay(todayKey());
+        var sleep = day.sleep || {};
+        var journal = state.draft.journal != null ? state.draft.journal : (sleep.journal || "");
+        var reflection = state.draft.reflection != null ? state.draft.reflection : eveningReflectionText(day.evening || {});
+        var sleepUnload = state.draft.sleepUnload != null ? state.draft.sleepUnload : (day.sleepUnload || "");
         viewEl.innerHTML =
             '<p class="kicker">Evening</p>' +
-            listenHeading("h1", "A short review, in the old manner.", "evening-prompt", "A short review, in the old manner. What did you do well? Where did it get hard? What would help next time? What would you repeat?") +
-            '<p class="lead">Tap what fits, add a note if you want, or leave a line blank.</p>' +
-            '<form class="card" id="evening-form">' +
+            listenHeading("h1", "Evening Wind-Down", "evening-prompt", "Evening Wind-Down. What went well, and what would you repeat?") +
+            '<form id="evening-form">' +
+            '<div class="card sleep-section">' +
             "<h2>Mood &amp; energy</h2>" +
             moodEnergyHtml("evening") +
-            '<label for="did-well">What you did well</label>' +
-            starterChipsHtml("didWell", EVENING_CHIPS.didWell, false) +
-            optionalNoteField("did-well", "didWell", state.draft.didWell) +
-            '<label for="slipped">Where it got hard</label>' +
-            starterChipsHtml("slipped", EVENING_CHIPS.slipped, true) +
-            optionalNoteField("slipped", "slipped", state.draft.slipped) +
-            '<label for="help-next">What would help next time?</label>' +
-            optionalNoteField("help-next", "helpNext", state.draft.helpNext) +
-            '<label for="repeat">What you’d repeat</label>' +
-            starterChipsHtml("repeat", EVENING_CHIPS.repeat, false) +
-            optionalNoteField("repeat", "repeat", state.draft.repeat) +
-            '<button class="btn" type="submit">Save this evening</button>' +
+            "</div>" +
+            '<div class="card sleep-section">' +
+            '<label for="evening-reflection">What went well, and what would you repeat?</label>' +
+            dictateField('<textarea id="evening-reflection" name="reflection" placeholder="What went well?">' + escapeHtml(reflection) + "</textarea>", "evening-reflection", "this reflection") +
+            "</div>" +
+            '<div class="card sleep-section">' +
+            "<h2>Journal</h2>" +
+            dictateField('<textarea id="evening-journal" class="sleep-journal" name="journal" placeholder="What stayed with you today?">' + escapeHtml(journal) + "</textarea>", "evening-journal", "the journal") +
+            "</div>" +
+            '<div class="card sleep-section">' +
+            '<h2 id="sleep-unload-heading">Clear your mind for tomorrow</h2>' +
+            '<p class="sleep-unload-help">Park it here. It\'ll be waiting tomorrow morning.</p>' +
+            dictateField('<textarea id="sleep-unload" class="sleep-unload" name="sleepUnload" aria-labelledby="sleep-unload-heading" placeholder="Park it here">' + escapeHtml(sleepUnload) + "</textarea>", "sleep-unload", "what you want to park for tomorrow") +
+            '<button class="btn" type="submit">Save evening</button>' +
+            "</div>" +
             "</form>" +
             backToTodayButton();
     }
@@ -2302,52 +3947,17 @@
 
     function captureSleepDraft() {
         var goalsNote = document.getElementById("sleep-goals-note");
-        var journal = document.getElementById("sleep-journal");
+        var journal = document.getElementById("sleep-journal") || document.getElementById("evening-journal");
+        var sleepUnload = document.getElementById("sleep-unload");
+        var reflection = document.getElementById("evening-reflection");
         if (goalsNote) state.draft.goalsNote = goalsNote.value;
         if (journal) state.draft.journal = journal.value;
+        if (sleepUnload) state.draft.sleepUnload = sleepUnload.value;
+        if (reflection) state.draft.reflection = reflection.value;
     }
 
     function renderSleep() {
-        var key = todayKey();
-        var day = getDay(key);
-        var morning = day.morning || {};
-        var sleep = day.sleep || {};
-        var goalsNote = state.draft.goalsNote != null ? state.draft.goalsNote : (sleep.goalsNote || "");
-        var journal = state.draft.journal != null ? state.draft.journal : (sleep.journal || "");
-        var reviewHtml = "";
-
-        if (morningGoalsLogged(morning)) {
-            reviewHtml =
-                (morning.direction ? "<p><strong>Direction.</strong> " + escapeHtml(morning.direction) + "</p>" : "") +
-                (morning.moves && morning.moves.length
-                    ? '<div class="sleep-moves">' + morning.moves.map(function (move, index) {
-                        return '<label class="move' + (move.done ? " done" : "") + '">' +
-                            '<input type="checkbox" data-move="' + index + '"' + (move.done ? " checked" : "") + ">" +
-                            "<span>" + escapeHtml(move.text) + "</span></label>";
-                    }).join("") + "</div>"
-                    : "");
-        } else {
-            reviewHtml = '<p class="gentle-note">No morning goals were logged today — you can still reflect below.</p>';
-        }
-
-        viewEl.innerHTML =
-            '<p class="kicker">Reflections Before Sleep</p>' +
-            listenHeading("h1", "Set down the day before you rest.", "sleep-prompt", "Set down the day before you rest. How did you show up for your morning goals? What stayed with you, what are you grateful for, and what are you ready to let go of tonight?") +
-            '<form id="sleep-form">' +
-            '<div class="card sleep-section">' +
-            "<h2>Morning Goals &amp; Moves Review</h2>" +
-            reviewHtml +
-            '<label for="sleep-goals-note">How did you show up for your morning goals?</label>' +
-            '<textarea id="sleep-goals-note" name="goalsNote" placeholder="' + DICTATION_HINT + '">' + escapeHtml(goalsNote) + "</textarea>" +
-            "</div>" +
-            '<div class="card sleep-section">' +
-            "<h2>Bedtime Journal</h2>" +
-            '<label for="sleep-journal">Journal before sleep</label>' +
-            '<textarea id="sleep-journal" class="sleep-journal" name="journal" placeholder="Type or tap the mic to speak. Reflect on the day — what stayed with you, what you’re grateful for, and what you’re ready to let go of tonight...">' + escapeHtml(journal) + "</textarea>" +
-            '<button class="btn" type="submit">Save bedtime reflection</button>' +
-            "</div>" +
-            "</form>" +
-            backToTodayButton();
+        renderEvening();
     }
 
     function firstUncheckedMove(morning) {
@@ -2358,61 +3968,311 @@
         return null;
     }
 
+    function firstMorningMove(day) {
+        if (!day || !day.morning || !day.morning.moves || !day.morning.moves.length) return null;
+        var move = day.morning.moves[0];
+        if (!move || !String(move.text || "").trim()) return null;
+        return move;
+    }
+
+    function focusDurationMs(minutes) {
+        return Number(minutes) * 60 * 1000;
+    }
+
+    function currentFocusRemaining() {
+        var timer = state.focusTimer;
+        if (timer.phase === "running" && timer.endsAt) {
+            return Math.max(0, timer.endsAt - Date.now());
+        }
+        return Math.max(0, timer.remainingMs || 0);
+    }
+
+    function formatFocusClock(ms) {
+        var total = Math.max(0, Math.ceil(ms / 1000));
+        var minutes = Math.floor(total / 60);
+        var seconds = total % 60;
+        return String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+    }
+
+    function clearFocusTicker() {
+        window.clearInterval(focusTimerInterval);
+        focusTimerInterval = null;
+    }
+
+    function resetFocusTimer(keepOpen) {
+        var duration = state.focusTimer.durationMin || DEFAULT_FOCUS_MIN;
+        clearFocusTicker();
+        state.focusTimer.open = Boolean(keepOpen);
+        state.focusTimer.phase = "idle";
+        state.focusTimer.durationMin = duration;
+        state.focusTimer.remainingMs = focusDurationMs(duration);
+        state.focusTimer.endsAt = null;
+    }
+
+    function playFocusChime() {
+        try {
+            var AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            var ctx = new AudioCtx();
+            var now = ctx.currentTime;
+            [523.25, 659.25].forEach(function (freq, index) {
+                var osc = ctx.createOscillator();
+                var gain = ctx.createGain();
+                var start = now + (index * 0.18);
+                osc.type = "sine";
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.exponentialRampToValueAtTime(0.04, start + 0.04);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.48);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(start);
+                osc.stop(start + 0.5);
+            });
+            window.setTimeout(function () {
+                try {
+                    ctx.close();
+                } catch (closeErr) {}
+            }, 1100);
+        } catch (err) {}
+    }
+
+    function finishFocusTimer(natural) {
+        clearFocusTicker();
+        state.focusTimer.open = true;
+        state.focusTimer.phase = "ask";
+        state.focusTimer.remainingMs = 0;
+        state.focusTimer.endsAt = null;
+        if (natural) playFocusChime();
+        if (state.screen === "today") render();
+    }
+
+    function paintFocusClock() {
+        var clock = document.getElementById("focus-clock");
+        var remaining = currentFocusRemaining();
+        if (clock) clock.textContent = formatFocusClock(remaining);
+        if (state.focusTimer.phase === "running" && remaining <= 0) {
+            finishFocusTimer(true);
+        }
+    }
+
+    function startFocusTicker() {
+        clearFocusTicker();
+        focusTimerInterval = window.setInterval(paintFocusClock, 250);
+        paintFocusClock();
+    }
+
+    function showFocusNote(text) {
+        state.focusNote = text;
+        window.clearTimeout(focusNoteTimer);
+        focusNoteTimer = window.setTimeout(function () {
+            state.focusNote = "";
+            if (state.screen === "today") render();
+        }, 3400);
+    }
+
+    function completeFirstMorningMove() {
+        var key = todayKey();
+        var day = getDay(key);
+        if (!day.morning || !day.morning.moves || !day.morning.moves.length) return;
+        day.morning.moves[0].done = true;
+        stampSection(day.morning);
+        saveDay(key, day);
+    }
+
+    function syncFocusTimerWithFirstMove() {
+        var first = firstMorningMove(getDay(todayKey()));
+        if (!first || first.done) {
+            resetFocusTimer(false);
+        }
+    }
+
+    function focusTimerHtml(move) {
+        var timer = state.focusTimer;
+        if (state.focusNote && !timer.open) {
+            return '<p class="focus-note" role="status">' + escapeHtml(state.focusNote) + "</p>";
+        }
+        if (!move || move.done) return "";
+        if (!timer.open) {
+            return '<button class="focus-timer-trigger" type="button" data-action="open-focus-timer">Focus timer</button>';
+        }
+
+        var html =
+            '<div class="focus-block" id="focus-block">' +
+            '<p class="focus-kicker">One thing right now</p>' +
+            '<p class="focus-move">' + escapeHtml(move.text) + "</p>";
+
+        if (timer.phase === "ask") {
+            return html +
+                '<p class="focus-ask">Did you do it?</p>' +
+                '<div class="btn-row">' +
+                '<button class="btn" type="button" data-action="focus-yes">Yes, done</button>' +
+                '<button class="btn secondary" type="button" data-action="focus-not-yet">Not yet</button>' +
+                "</div></div>";
+        }
+
+        if (timer.phase === "running" || timer.phase === "paused") {
+            return html +
+                '<p class="focus-clock" id="focus-clock" aria-live="polite">' + formatFocusClock(currentFocusRemaining()) + "</p>" +
+                '<div class="btn-row">' +
+                '<button class="btn" type="button" data-action="focus-pause-resume">' + (timer.phase === "paused" ? "Resume" : "Pause") + "</button>" +
+                '<button class="btn secondary" type="button" data-action="focus-done-early">Done early</button>' +
+                "</div>" +
+                '<button class="btn ghost" type="button" data-action="focus-cancel">Cancel</button>' +
+                "</div>";
+        }
+
+        html += '<div class="focus-durations" role="group" aria-label="Focus length">';
+        FOCUS_DURATIONS.forEach(function (minutes) {
+            var selected = timer.durationMin === minutes;
+            html += '<button class="focus-min' + (selected ? " selected" : "") +
+                '" type="button" data-focus-min="' + minutes + '" aria-pressed="' + (selected ? "true" : "false") + '">' +
+                minutes + " min</button>";
+        });
+        html += "</div>" +
+            '<button class="btn" type="button" data-action="focus-start">Start</button>' +
+            '<button class="btn secondary" type="button" data-action="focus-cancel">Cancel</button>' +
+            "</div>";
+        return html;
+    }
+
+    function resumeFocusTimerIfNeeded() {
+        if (state.screen !== "today") return;
+        if (state.focusTimer.phase !== "running") return;
+        if (currentFocusRemaining() <= 0) {
+            finishFocusTimer(true);
+            return;
+        }
+        startFocusTicker();
+    }
+
+    function breathCycleMs() {
+        return currentBreathMode().phases.reduce(function (sum, phase) {
+            return sum + (phase.seconds * 1000);
+        }, 0);
+    }
+
+    function breathTotalMs() {
+        return breathCycleMs() * BREATH_ROUNDS;
+    }
+
     function breathPhaseAt(elapsedMs) {
-        var cycleMs = 14 * 1000;
-        var inCycle = elapsedMs % cycleMs;
+        var phases = currentBreathMode().phases;
+        var cycleMs = breathCycleMs();
+        var safeElapsed = Math.max(0, elapsedMs);
+        var roundIndex = Math.min(BREATH_ROUNDS - 1, Math.floor(safeElapsed / cycleMs));
+        var inCycle = safeElapsed >= breathTotalMs() ? cycleMs : (safeElapsed % cycleMs);
         var cursor = 0;
-        for (var i = 0; i < BREATH_PHASES.length; i += 1) {
-            var span = BREATH_PHASES[i].seconds * 1000;
-            if (inCycle < cursor + span) {
+        for (var i = 0; i < phases.length; i += 1) {
+            var span = phases[i].seconds * 1000;
+            if (inCycle < cursor + span || i === phases.length - 1) {
+                var intoPhase = Math.max(0, Math.min(span, inCycle - cursor));
                 return {
-                    phase: BREATH_PHASES[i],
-                    progress: (inCycle - cursor) / span
+                    phase: phases[i],
+                    phaseIndex: i,
+                    round: roundIndex + 1,
+                    progress: span ? intoPhase / span : 0,
+                    remainingMs: Math.max(0, span - intoPhase)
                 };
             }
             cursor += span;
         }
-        return { phase: BREATH_PHASES[0], progress: 0 };
+        return {
+            phase: phases[0],
+            phaseIndex: 0,
+            round: 1,
+            progress: 0,
+            remainingMs: phases[0].seconds * 1000
+        };
     }
 
     function currentResetElapsed() {
         var timer = state.resetTimer;
+        var total = breathTotalMs();
         if (timer.running && timer.startedAt) {
-            return Math.min(BREATH_TOTAL_MS, timer.elapsedMs + (Date.now() - timer.startedAt));
+            return Math.min(total, timer.elapsedMs + (Date.now() - timer.startedAt));
         }
-        return Math.min(BREATH_TOTAL_MS, timer.elapsedMs);
+        return Math.min(total, timer.elapsedMs);
+    }
+
+    function prefersReducedMotion() {
+        return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    }
+
+    function paintBreathOrb(info, running) {
+        var orb = document.getElementById("breath-orb");
+        if (!orb) return;
+
+        if (!running) {
+            lastBreathPhaseKey = "";
+            orb.style.transition = prefersReducedMotion() ? "none" : "transform 320ms ease";
+            orb.style.transform = "scale(1)";
+            return;
+        }
+
+        var key = state.resetTimer.mode + ":" + info.round + ":" + info.phaseIndex;
+        var scale = info.phase.from + ((info.phase.to - info.phase.from) * info.progress);
+        if (prefersReducedMotion()) {
+            orb.style.transition = "none";
+            orb.style.transform = "scale(" + scale.toFixed(3) + ")";
+            lastBreathPhaseKey = key;
+            return;
+        }
+
+        if (key !== lastBreathPhaseKey) {
+            lastBreathPhaseKey = key;
+            if (info.phase.from === info.phase.to) {
+                orb.style.transition = "none";
+                orb.style.transform = "scale(" + info.phase.to.toFixed(3) + ")";
+            } else {
+                orb.style.transition = "none";
+                orb.style.transform = "scale(" + info.phase.from.toFixed(3) + ")";
+                void orb.offsetWidth;
+                orb.style.transition = "transform " + Math.max(80, Math.round(info.remainingMs)) + "ms ease-in-out";
+                orb.style.transform = "scale(" + info.phase.to.toFixed(3) + ")";
+            }
+        }
     }
 
     function paintResetTimer() {
         var orb = document.getElementById("breath-orb");
         var phaseEl = document.getElementById("breath-phase");
-        var remainEl = document.getElementById("breath-remaining");
+        var countEl = document.getElementById("breath-count");
+        var roundEl = document.getElementById("breath-round");
         var statusEl = document.getElementById("breath-status");
-        if (!orb || !phaseEl || !remainEl) return;
+        if (!orb || !phaseEl || !countEl || !roundEl) return;
 
         var elapsed = currentResetElapsed();
-        var remaining = Math.max(0, Math.ceil((BREATH_TOTAL_MS - elapsed) / 1000));
         var info = breathPhaseAt(elapsed);
-        var scale = 1;
-        if (state.resetTimer.running || elapsed > 0) {
-            if (info.phase.name === "Inhale") {
-                scale = 0.82 + (0.36 * info.progress);
-            } else if (info.phase.name === "Hold") {
-                scale = 1.18;
-            } else {
-                scale = 1.18 - (0.36 * info.progress);
-            }
+        var running = state.resetTimer.running;
+        var complete = state.resetTimer.complete;
+        var count = Math.max(1, Math.ceil(info.remainingMs / 1000));
+
+        paintBreathOrb(info, running && !complete);
+
+        if (complete) {
+            phaseEl.textContent = "Rest";
+            countEl.textContent = "";
+            roundEl.textContent = BREATH_ROUNDS + " rounds complete";
+        } else if (running) {
+            phaseEl.textContent = info.phase.name;
+            countEl.textContent = String(count);
+            roundEl.textContent = "Round " + info.round + " of " + BREATH_ROUNDS;
+        } else {
+            phaseEl.textContent = "Ready";
+            countEl.textContent = "";
+            roundEl.textContent = "Round 1 of " + BREATH_ROUNDS;
         }
-        orb.style.transform = "scale(" + scale.toFixed(3) + ")";
-        phaseEl.textContent = state.resetTimer.complete ? "Rest" : (state.resetTimer.running || elapsed > 0 ? info.phase.name : "Ready");
-        remainEl.textContent = remaining + "s";
+
         if (statusEl) {
-            statusEl.textContent = state.resetTimer.complete
-                ? "That’s a full minute. Stay if you need to, or take the next small move."
-                : "Inhale for 4, hold for 4, exhale for 6.";
+            statusEl.textContent = complete
+                ? "That’s four calm rounds. Stay if you need to, or take the next small move."
+                : breathPatternHint();
         }
-        if (elapsed >= BREATH_TOTAL_MS && state.resetTimer.running) {
+
+        if (elapsed >= breathTotalMs() && running) {
             stopResetTimer(true);
+            render();
         }
     }
 
@@ -2422,15 +4282,54 @@
         paintResetTimer();
     }
 
-    function stopResetTimer(complete) {
-        var elapsed = currentResetElapsed();
-        state.resetTimer.running = false;
-        state.resetTimer.startedAt = null;
-        state.resetTimer.elapsedMs = complete ? BREATH_TOTAL_MS : elapsed;
-        state.resetTimer.complete = Boolean(complete) || elapsed >= BREATH_TOTAL_MS;
+    function clearResetTicker() {
         window.clearInterval(resetTimerInterval);
         resetTimerInterval = null;
+        lastBreathPhaseKey = "";
+    }
+
+    function resetBreathSession(keepMode) {
+        var mode = keepMode === false ? "settle" : (state.resetTimer.mode || "settle");
+        clearResetTicker();
+        state.resetTimer.running = false;
+        state.resetTimer.startedAt = null;
+        state.resetTimer.elapsedMs = 0;
+        state.resetTimer.complete = false;
+        state.resetTimer.mode = BREATH_MODES[mode] ? mode : "settle";
+    }
+
+    function stopResetTimer(complete) {
+        var elapsed = currentResetElapsed();
+        var total = breathTotalMs();
+        state.resetTimer.running = false;
+        state.resetTimer.startedAt = null;
+        state.resetTimer.elapsedMs = complete ? total : elapsed;
+        state.resetTimer.complete = Boolean(complete) || elapsed >= total;
+        clearResetTicker();
         if (state.screen === "reset") paintResetTimer();
+    }
+
+    function breathModeToggleHtml() {
+        var mode = currentBreathMode();
+        return '<div class="breath-modes" role="tablist" aria-label="Breathing mode">' +
+            ["settle", "focus"].map(function (id) {
+                var selected = mode.id === id;
+                return '<button class="breath-mode' + (selected ? " selected" : "") +
+                    '" type="button" role="tab" data-breath-mode="' + id +
+                    '" aria-selected="' + (selected ? "true" : "false") + '">' +
+                    BREATH_MODES[id].label + "</button>";
+            }).join("") +
+            "</div>";
+    }
+
+    function breathActionHtml() {
+        if (state.resetTimer.complete) {
+            return '<button class="btn" type="button" data-action="breath-again">Another set</button>';
+        }
+        if (state.resetTimer.running) {
+            return '<button class="btn" type="button" data-action="breath-stop">Stop</button>';
+        }
+        return '<button class="btn" type="button" data-action="breath-start">Start</button>';
     }
 
     function renderReset(profile) {
@@ -2439,25 +4338,22 @@
         var morning = day.morning || {};
         var quote = (morning.quote || day.todayQuote || ensureTodayQuote(profile));
         var nextMove = firstUncheckedMove(morning);
-        var remaining = Math.max(0, Math.ceil((BREATH_TOTAL_MS - currentResetElapsed()) / 1000));
+        var mode = currentBreathMode();
 
         viewEl.innerHTML =
             '<p class="kicker">Reset</p>' +
             "<h1>One quiet minute.</h1>" +
-            '<p class="lead">Nothing to solve yet. Breathe, remember the line, then take one small next move.</p>' +
             '<div class="card reset-flow">' +
-            '<div class="listen-row"><h2>Breathing</h2>' + listenButton("reset-breath", BREATH_CUE) + "</div>" +
+            '<div class="listen-row"><h2>Breathing</h2>' + listenButton("reset-breath", breathCue()) + "</div>" +
+            breathModeToggleHtml() +
             '<div class="breath-stage">' +
             '<div class="breath-orb" id="breath-orb" aria-hidden="true"></div>' +
-            '<p class="breath-phase" id="breath-phase">' + (state.resetTimer.complete ? "Rest" : "Ready") + "</p>" +
-            '<p class="breath-remaining" id="breath-remaining">' + remaining + "s</p>" +
-            '<p class="hint" id="breath-status">Inhale for 4, hold for 4, exhale for 6.</p>' +
+            '<p class="breath-phase" id="breath-phase" aria-live="polite">' + (state.resetTimer.complete ? "Rest" : "Ready") + "</p>" +
+            '<p class="breath-count" id="breath-count" aria-live="polite"></p>' +
+            '<p class="breath-round" id="breath-round">Round 1 of 4</p>' +
+            '<p class="hint" id="breath-status">' + escapeHtml(breathPatternHint()) + "</p>" +
             "</div>" +
-            '<div class="btn-row breath-controls">' +
-            '<button class="btn" type="button" data-action="breath-start">' + (state.resetTimer.running ? "Running" : "Start") + "</button>" +
-            '<button class="btn secondary" type="button" data-action="breath-pause">Pause</button>' +
-            "</div>" +
-            '<button class="btn secondary" type="button" data-action="breath-reset">Reset timer</button>' +
+            '<div class="breath-controls">' + breathActionHtml() + "</div>" +
             "</div>" +
             '<div class="card">' +
             '<div class="listen-row"><h2>Today’s Stoic line</h2>' + (quote ? listenButton("reset-quote", quote.text) : "") + "</div>" +
@@ -2469,17 +4365,23 @@
             "<h2>Today’s direction</h2>" +
             "<p>" + escapeHtml(morning.direction || "If you have not chosen a direction yet, choose one small way to be steady for the next hour.") + "</p>" +
             "</div>" +
+            currentFocusHtml({ interactive: false, omitEmpty: true }) +
             '<div class="card">' +
             '<div class="listen-row"><h2>One small next move</h2>' + listenButton("reset-grounding", GROUNDING_CUE) + "</div>" +
             (nextMove
                 ? '<p class="next-move"><strong>From today’s moves.</strong> ' + escapeHtml(nextMove.text) + "</p>"
-                : '<p class="gentle-note">No open move is waiting. Choose a two-minute grounding move below.</p>') +
-            '<div class="starter-chips">' +
-            GROUNDING_MOVES.map(function (item) {
-                var on = state.resetGrounding === item;
-                return '<button class="chip starter' + (on ? " selected" : "") + '" type="button" data-grounding="' + escapeHtml(item) + '">' + escapeHtml(item) + "</button>";
-            }).join("") +
-            "</div>" +
+                : "") +
+            dropdownHtml({
+                id: "grounding",
+                ariaLabel: "Grounding move",
+                placeholder: "Choose a grounding move.",
+                options: stringOptions(GROUNDING_MOVES),
+                selected: state.resetGrounding || "",
+                multi: false,
+                optionAttrs: function (opt) {
+                    return 'data-grounding="' + escapeHtml(opt.value) + '"';
+                }
+            }) +
             (state.resetGrounding ? '<p class="save-status" role="status">Next: ' + escapeHtml(state.resetGrounding) + "</p>" : "") +
             "</div>" +
             backToTodayButton();
@@ -2493,21 +4395,16 @@
         var keys = Object.keys(days).sort().reverse();
         var items = keys.filter(function (key) {
             var day = days[key];
-            return (day.morning && day.morning.complete) || (day.midday && day.midday.complete) || (day.evening && day.evening.complete) || (day.sleep && day.sleep.complete);
+            return (day.morning && day.morning.complete) || (day.midday && day.midday.complete) || (day.evening && day.evening.complete) || (day.sleep && day.sleep.complete) || Boolean(sleepUnloadText(day));
         });
         var summary = buildWeeklySummary();
 
         viewEl.innerHTML =
             '<p class="kicker">Past days</p>' +
-            "<h1>A quiet log for coaching.</h1>" +
-            '<p class="lead">' + (cloudConfigured()
-                ? "Bring patterns, not perfection, to your sessions with Ben."
-                : "These notes stay on this device. Bring patterns, not perfection, to your sessions with Ben.") + "</p>" +
+            "<h1>History</h1>" +
             '<div class="card weekly-banner">' +
-            "<h2>Weekly Summary</h2>" +
             "<p>Last 7 days · " + summary.shown + " of 7 days shown up</p>" +
             '<button class="btn" type="button" data-action="open-weekly">Weekly Summary</button>' +
-            '<button class="btn secondary" type="button" data-action="export-weekly">Export Weekly Summary</button>' +
             "</div>" +
             (items.length ? items.map(function (key) {
                 var day = days[key];
@@ -2516,10 +4413,10 @@
                 var morningMood = moodEnergySummary(day.morning);
                 if (morningMood) bits.push(morningMood);
                 if (day.morning && day.morning.movesSavedAt) bits.push("Moves saved · " + formatClock(day.morning.movesSavedAt));
-                if (day.evening && day.evening.complete) bits.push("Evening review saved");
+                if ((day.evening && day.evening.complete) || (day.sleep && day.sleep.complete)) bits.push("Evening wind-down saved");
                 var eveningMood = moodEnergySummary(day.evening);
                 if (eveningMood) bits.push("Evening " + eveningMood);
-                if (day.sleep && day.sleep.complete) bits.push("Bedtime reflection saved");
+                if (sleepUnloadText(day)) bits.push("Parked for tomorrow");
                 return '<button class="history-item" type="button" data-history="' + key + '">' +
                     "<strong>" + escapeHtml(formatLongDate(key)) + "</strong>" +
                     "<span>" + escapeHtml(bits.join(" · ") || "Notes saved") + "</span>" +
@@ -2553,15 +4450,16 @@
             (morning.moves ? "<p><strong>Moves.</strong> " + escapeHtml(movesSummary(morning.moves)) + (morning.movesSavedAt ? " · Saved " + escapeHtml(formatClock(morning.movesSavedAt)) : "") + "</p>" : "") +
             (morning.quote ? "<p><strong>Quote.</strong> “" + escapeHtml(morning.quote.text) + "” — " + escapeHtml(morning.quote.author) + "</p>" : "") +
             (midday.complete ? "<p><strong>Midday.</strong> " + escapeHtml(midday.mind === "chosen" ? "Chosen" : "Autopilot") + (midday.note ? " — " + escapeHtml(midday.note) : "") + "</p>" : "") +
-            (evening.complete ? (eveningMood ? "<p><strong>Evening mood &amp; energy.</strong> " + escapeHtml(eveningMood) + "</p>" : "") +
-                optionalHistoryLine("Did well", evening.didWell) +
+            ((evening.complete || sleep.complete) ? (eveningMood ? "<p><strong>Evening mood &amp; energy.</strong> " + escapeHtml(eveningMood) + "</p>" : "") +
+                optionalHistoryLine("What went well, and what would you repeat?", evening.reflection) +
+                (!evening.reflection ? optionalHistoryLine("Did well", evening.didWell) : "") +
                 optionalHistoryLine("Where it got hard", evening.slipped) +
                 optionalHistoryLine("What would help next time", evening.helpNext) +
-                optionalHistoryLine("Repeat", evening.repeat) +
-                (!evening.didWell && !evening.slipped && !evening.repeat && !evening.helpNext && !eveningMood ? "<p><strong>Evening.</strong> Review saved</p>" : "") : "") +
-            (sleep.complete ? "<p><strong>Reflections Before Sleep.</strong> Bedtime reflection saved" + (sleep.savedAt ? " · " + escapeHtml(formatClock(sleep.savedAt)) : "") + "</p>" +
+                (!evening.reflection ? optionalHistoryLine("Repeat", evening.repeat) : "") +
                 (sleep.goalsNote ? "<p class=\"history-note\"><strong>Morning goals.</strong> " + escapeHtml(sleep.goalsNote) + "</p>" : "") +
-                (sleep.journal ? "<p class=\"history-note\"><strong>Journal before sleep.</strong> " + escapeHtml(sleep.journal) + "</p>" : "") : "") +
+                (sleep.journal ? "<p class=\"history-note\"><strong>Journal.</strong> " + escapeHtml(sleep.journal) + "</p>" : "") +
+                (!evening.reflection && !evening.didWell && !evening.slipped && !evening.repeat && !evening.helpNext && !eveningMood && !sleep.journal ? "<p><strong>Evening.</strong> Wind-down saved</p>" : "") : "") +
+            (sleepUnloadText(day) ? "<p class=\"history-note\"><strong>Parked for tomorrow.</strong> " + escapeHtml(sleepUnloadText(day)) + "</p>" : "") +
             "</div>" +
             '<button class="btn secondary" type="button" data-nav="history">Back to history</button>';
     }
@@ -2598,14 +4496,19 @@
         viewEl.innerHTML =
             '<p class="kicker">Your values</p>' +
             "<h1>The ground you chose.</h1>" +
-            '<p class="lead">Update these whenever the work asks for a different emphasis. Three to eight is enough.</p>' +
+            '<p class="lead">Choose 3–8.</p>' +
             '<div class="card">' +
-            '<div class="values-grid">' +
-            values.map(function (value) {
-                var on = state.selectedValues.indexOf(value) !== -1;
-                return '<button class="chip' + (on ? " selected" : "") + '" type="button" data-value="' + escapeHtml(value) + '">' + escapeHtml(value) + "</button>";
-            }).join("") +
-            "</div>" +
+            dropdownHtml({
+                id: "profile-values",
+                ariaLabel: "Core values",
+                placeholder: "Choose three to eight values…",
+                options: stringOptions(values),
+                selected: state.selectedValues,
+                multi: true,
+                optionAttrs: function (opt) {
+                    return 'data-value="' + escapeHtml(opt.value) + '"';
+                }
+            }) +
             '<p class="hint">' + state.selectedValues.length + " selected</p>" +
             (state.error ? '<p class="error">' + escapeHtml(state.error) + "</p>" : "") +
             '<button class="btn" type="button" data-action="save-values">Save values</button>' +
@@ -2613,7 +4516,445 @@
             '<p class="manage-sub"><a href="https://billing.stripe.com/p/login/28E28rcb18C26vTcNd3Nm00" target="_blank" rel="noopener noreferrer">Manage Subscription</a></p>';
     }
 
+    var homePrivateFetching = false;
+    var homeCircleFetching = false;
+    var sentPrivateFetching = false;
+    var recipientKeyCache = {};
+    var recipientKeysReady = false;
+    var recipientKeysFetching = false;
+
+    function currentClientKey() {
+        var session = getSession();
+        if (!session || !window.AltioraCloud || typeof window.AltioraCloud.clientKey !== "function") {
+            return Promise.resolve("");
+        }
+        return window.AltioraCloud.clientKey(session.email, session.code);
+    }
+
+    function clientRecipientKey(client) {
+        if (!client) return "";
+        return recipientKeyCache[normalize(client.email) + "|" + normalizeCode(client.code)] || "";
+    }
+
+    function ensureRecipientKeys() {
+        if (recipientKeysReady || recipientKeysFetching) return;
+        if (!window.AltioraCloud || typeof window.AltioraCloud.clientKey !== "function") {
+            recipientKeysReady = true;
+            return;
+        }
+        var clients = window.ALTIORA_CLIENTS || [];
+        recipientKeysFetching = true;
+        Promise.all(clients.map(function (client) {
+            return window.AltioraCloud.clientKey(client.email, client.code).then(function (key) {
+                recipientKeyCache[normalize(client.email) + "|" + normalizeCode(client.code)] = key;
+            });
+        })).then(function () {
+            recipientKeysFetching = false;
+            recipientKeysReady = true;
+            if (state.screen === "admin" && state.adminPanel === "private") render();
+        }).catch(function () {
+            recipientKeysFetching = false;
+            recipientKeysReady = true;
+        });
+    }
+
+    function refreshHomeFeeds(force) {
+        if (force) {
+            guidanceClipFetched = false;
+            guidanceClipFetching = false;
+            state.privateMessagesReady = false;
+            state.circleReady = false;
+            homePrivateFetching = false;
+            homeCircleFetching = false;
+        }
+        ensureGuidanceClip();
+        ensurePrivateMessages(force);
+        ensureCommunityPosts(force);
+    }
+
+    function ensurePrivateMessages(force) {
+        if (!force && (state.privateMessagesReady || homePrivateFetching)) return;
+        if (!window.AltioraCloud || typeof window.AltioraCloud.fetchPrivateMessages !== "function") {
+            state.privateMessagesReady = true;
+            state.privateMessages = [];
+            return;
+        }
+        homePrivateFetching = true;
+        currentClientKey().then(function (key) {
+            if (!key) return [];
+            return window.AltioraCloud.fetchPrivateMessages(key, false);
+        }).then(function (messages) {
+            homePrivateFetching = false;
+            state.privateMessagesReady = true;
+            state.privateMessages = Array.isArray(messages) ? messages : [];
+            if (state.screen === "home") render();
+        }).catch(function () {
+            homePrivateFetching = false;
+            state.privateMessagesReady = true;
+            state.privateMessages = [];
+        });
+    }
+
+    function ensureCommunityPosts(force) {
+        if (!force && (state.circleReady || homeCircleFetching)) return;
+        if (!window.AltioraCloud || typeof window.AltioraCloud.fetchCommunityPosts !== "function") {
+            state.circleReady = true;
+            state.circlePosts = [];
+            return;
+        }
+        homeCircleFetching = true;
+        window.AltioraCloud.fetchCommunityPosts().then(function (posts) {
+            homeCircleFetching = false;
+            state.circleReady = true;
+            state.circlePosts = Array.isArray(posts) ? posts : [];
+            if (state.screen === "home") render();
+        }).catch(function () {
+            homeCircleFetching = false;
+            state.circleReady = true;
+            state.circlePosts = [];
+        });
+    }
+
+    function ensureSentPrivateMessages(force) {
+        if (!isBenCoach()) return;
+        if (!force && (state.sentPrivateReady || sentPrivateFetching)) return;
+        sentPrivateFetching = true;
+        currentClientKey().then(function (key) {
+            if (!key) return [];
+            return window.AltioraCloud.fetchPrivateMessages(key, true);
+        }).then(function (messages) {
+            sentPrivateFetching = false;
+            state.sentPrivateReady = true;
+            state.sentPrivateMessages = Array.isArray(messages) ? messages : [];
+            if (state.screen === "admin" && state.adminPanel === "private") render();
+        }).catch(function () {
+            sentPrivateFetching = false;
+            state.sentPrivateReady = true;
+            state.sentPrivateMessages = [];
+        });
+    }
+
+    function privateMediaHtml(message) {
+        var mediaType = String(message.media_type || "").toLowerCase();
+        var url = String(message.public_url || "").trim();
+        if (!url || (mediaType !== "audio" && mediaType !== "video")) return "";
+        if (mediaType === "video") {
+            return '<video class="guidance-video" controls playsinline preload="metadata" src="' +
+                escapeHtml(url) + '"></video>';
+        }
+        return '<audio class="guidance-audio" controls preload="metadata" src="' +
+            escapeHtml(url) + '"></audio>';
+    }
+
+    function privateNoteCardHtml() {
+        var messages = state.privateMessages || [];
+        if (!messages.length) return "";
+        var items = messages.slice(0, 3).map(function (message) {
+            var title = String(message.title || "").trim();
+            var body = String(message.body || "").trim();
+            return '<div class="private-item">' +
+                (title ? "<h2>" + escapeHtml(title) + "</h2>" : "") +
+                '<p class="private-date">' + escapeHtml(formatPostWhen(message.created_at)) + "</p>" +
+                (body ? '<p class="guidance-body">' + escapeHtml(body) + "</p>" : "") +
+                privateMediaHtml(message) +
+                "</div>";
+        }).join("");
+        return '<div class="card private-card">' +
+            '<div class="private-head">' +
+            '<p class="private-kicker">Private from Ben</p>' +
+            "</div>" +
+            items +
+            "</div>";
+    }
+
+    function homepageGuidanceHtml() {
+        var html = guidanceCardHtml();
+        html = html.replace("From Ben · Today's 60-Second Guidance", "Today’s Message from Ben");
+        html = html.replace("From Ben · Video", "Today’s Message from Ben · Video");
+        html = html.replace("From Ben · Audio", "Today’s Message from Ben · Audio");
+        html = html.replace('class="card guidance-card"', 'class="card guidance-card" id="todays-message"');
+        return html;
+    }
+
+    function circleComposerHtml() {
+        var cats = CIRCLE_CATEGORIES.map(function (category) {
+            return '<button class="circle-cat' + (state.circleCategory === category ? " selected" : "") +
+                '" type="button" data-circle-cat="' + escapeHtml(category) + '">' +
+                escapeHtml(category) + "</button>";
+        }).join("");
+        return '<form class="circle-composer" id="circle-form">' +
+            '<div class="circle-cats" role="group" aria-label="Post category">' + cats + "</div>" +
+            '<textarea id="circle-body" maxlength="600" placeholder="Share encouragement, a quote, or a tip..." aria-label="Share a note with the Circle">' +
+            escapeHtml(state.circleBody || "") + "</textarea>" +
+            '<p class="circle-privacy">Posted with your first name only.</p>' +
+            '<button class="btn" type="submit"' + (state.circleBusy ? " disabled" : "") + ">" +
+            (state.circleBusy ? "Sharing..." : "Share to Circle") + "</button>" +
+            (state.circleStatus ? '<p class="' + (state.circleStatusError ? "error" : "guidance-upload-status") +
+                '" role="status">' + escapeHtml(state.circleStatus) + "</p>" : "") +
+            "</form>";
+    }
+
+    function circleFiltersHtml() {
+        var filters = ["All"].concat(CIRCLE_CATEGORIES);
+        return '<div class="circle-filters" role="group" aria-label="Filter posts">' +
+            filters.map(function (filter) {
+                return '<button class="circle-filter' + (state.circleFilter === filter ? " selected" : "") +
+                    '" type="button" data-circle-filter="' + escapeHtml(filter) + '">' +
+                    escapeHtml(filter) + "</button>";
+            }).join("") +
+            "</div>";
+    }
+
+    function circleFeedHtml() {
+        if (!state.circleReady) {
+            return '<p class="circle-empty">Loading the Circle…</p>';
+        }
+        var posts = (state.circlePosts || []).filter(function (post) {
+            return state.circleFilter === "All" || post.category === state.circleFilter;
+        });
+        if (!posts.length) {
+            return '<p class="circle-empty">No notes in this part of the Circle yet.</p>';
+        }
+        return '<div class="circle-feed">' + posts.map(function (post) {
+            return '<article class="circle-post">' +
+                '<div class="circle-post-top">' +
+                "<div><span class=\"circle-author\">" + escapeHtml(firstNameOf(post.author_name)) + "</span>" +
+                (post.is_coach ? '<span class="coach-badge">Coach</span>' : "") +
+                "</div>" +
+                (isBenCoach()
+                    ? '<button class="tiny-btn danger" type="button" data-circle-remove="' +
+                        escapeHtml(post.id) + '">Remove</button>'
+                    : "") +
+                "</div>" +
+                '<p class="circle-meta"><span class="circle-pill">' + escapeHtml(post.category || "") +
+                "</span> · " + escapeHtml(formatPostWhen(post.created_at)) + "</p>" +
+                '<p class="circle-post-body">' + escapeHtml(post.body || "") + "</p>" +
+                "</article>";
+        }).join("") + "</div>";
+    }
+
+    function renderHome(profile) {
+        refreshHomeFeeds(false);
+        rememberActiveDate();
+        var firstName = firstNameOf(profile && profile.name);
+        viewEl.innerHTML =
+            '<div class="card home-hero">' +
+            "<h1>" + greetingForHour() + ", " + escapeHtml(firstName) + "</h1>" +
+            '<p class="home-date">' + escapeHtml(formatHomeDate(new Date())) + "</p>" +
+            currentFocusHtml() +
+            '<button class="btn" type="button" data-nav="today">Begin the Day →</button>' +
+            "</div>" +
+            privateNoteCardHtml() +
+            homepageGuidanceHtml() +
+            '<div class="card circle-card">' +
+            "<h2>Companion Circle</h2>" +
+            circleComposerHtml() +
+            circleFiltersHtml() +
+            circleFeedHtml() +
+            "</div>";
+    }
+
+    function shareCirclePost() {
+        captureHomeDraft();
+        var body = String(state.circleBody || "").trim();
+        if (!body) {
+            state.circleStatus = "Write a short note before sharing.";
+            state.circleStatusError = true;
+            render();
+            return;
+        }
+        var session = getSession();
+        var profile = getProfile();
+        if (!session || !window.AltioraCloud || typeof window.AltioraCloud.createCommunityPost !== "function") {
+            state.circleStatus = "Could not share that note. Try again in a moment.";
+            state.circleStatusError = true;
+            render();
+            return;
+        }
+        state.circleBusy = true;
+        state.circleStatus = "";
+        state.circleStatusError = false;
+        render();
+        currentClientKey().then(function (key) {
+            return window.AltioraCloud.createCommunityPost(
+                key,
+                firstNameOf((profile && profile.name) || session.name),
+                state.circleCategory || "Encouragement",
+                body
+            );
+        }).then(function (result) {
+            state.circleBusy = false;
+            if (!result || !result.ok) {
+                state.circleStatus = (result && result.error) || "Could not share that note. Try again in a moment.";
+                state.circleStatusError = true;
+                render();
+                return;
+            }
+            state.circleBody = "";
+            state.circleStatus = "Shared with the Circle.";
+            state.circleStatusError = false;
+            state.circleReady = false;
+            ensureCommunityPosts(true);
+            render();
+        }).catch(function () {
+            state.circleBusy = false;
+            state.circleStatus = "Could not share that note. Try again in a moment.";
+            state.circleStatusError = true;
+            render();
+        });
+    }
+
+    function removeCirclePost(postId) {
+        if (!isBenCoach() || !postId) return;
+        if (!window.confirm("Remove this post from the Companion Circle?")) return;
+        currentClientKey().then(function (key) {
+            return window.AltioraCloud.deleteCommunityPost(key, postId);
+        }).then(function (result) {
+            if (!result || !result.ok) {
+                state.circleStatus = (result && result.error) || "Could not remove that post. Try again in a moment.";
+                state.circleStatusError = true;
+                render();
+                return;
+            }
+            state.circlePosts = (state.circlePosts || []).filter(function (post) {
+                return post.id !== postId;
+            });
+            render();
+        }).catch(function () {
+            state.circleStatus = "Could not remove that post. Try again in a moment.";
+            state.circleStatusError = true;
+            render();
+        });
+    }
+
+    function selectedPrivateRecipient() {
+        var clients = window.ALTIORA_CLIENTS || [];
+        for (var i = 0; i < clients.length; i += 1) {
+            if (clientRecipientKey(clients[i]) === state.privateRecipientKey) return clients[i];
+        }
+        return null;
+    }
+
+    function sendPrivateMemberMessage() {
+        if (!isBenCoach() || state.privateUploadBusy) return;
+        capturePrivateDraft();
+        var recipient = selectedPrivateRecipient();
+        if (!recipient || !state.privateRecipientKey) {
+            state.privateUploadStatus = "Choose a member before sending.";
+            render();
+            return;
+        }
+        var body = String(state.privateBody || "").trim();
+        if (!body && !privateUploadFile) {
+            state.privateUploadStatus = "Add a message, audio clip, or video clip before sending.";
+            render();
+            return;
+        }
+        if (privateUploadFile && privateUploadFile.size > GUIDANCE_CLIP_MAX_BYTES) {
+            state.privateUploadStatus = "That clip is over 50 MB. Choose a smaller file.";
+            render();
+            return;
+        }
+        var mediaType = "text";
+        if (privateUploadFile) {
+            var mime = String(privateUploadFile.type || "").toLowerCase();
+            mediaType = mime.indexOf("video/") === 0 ? "video" : "audio";
+        }
+        state.privateUploadBusy = true;
+        state.privateUploadStatus = "Sending...";
+        render();
+        currentClientKey().then(function (key) {
+            return window.AltioraCloud.sendPrivateMessage(key, {
+                recipient_key: state.privateRecipientKey,
+                recipient_name: firstNameOf(recipient.name),
+                title: state.privateTitle,
+                body: body,
+                media_type: mediaType,
+                file: privateUploadFile
+            });
+        }).then(function (result) {
+            state.privateUploadBusy = false;
+            if (!result || !result.ok) {
+                state.privateUploadStatus = (result && result.error) || "Could not send that message. Try again in a moment.";
+                render();
+                return;
+            }
+            privateUploadFile = null;
+            state.privateUploadFileName = "";
+            state.privateTitle = "";
+            state.privateBody = "";
+            state.privateUploadStatus = "Private message sent.";
+            state.adminRecordPhase = "idle";
+            state.adminRecordMode = "";
+            state.sentPrivateReady = false;
+            ensureSentPrivateMessages(true);
+            render();
+        }).catch(function () {
+            state.privateUploadBusy = false;
+            state.privateUploadStatus = "Could not send that message. Try again in a moment.";
+            render();
+        });
+    }
+
+    function deleteSentPrivateMessage(messageId) {
+        if (!isBenCoach() || !messageId) return;
+        if (!window.confirm("Delete this private message?")) return;
+        currentClientKey().then(function (key) {
+            return window.AltioraCloud.deletePrivateMessage(key, messageId);
+        }).then(function (result) {
+            if (!result || !result.ok) {
+                state.privateUploadStatus = (result && result.error) || "Could not delete that message. Try again in a moment.";
+                render();
+                return;
+            }
+            state.sentPrivateMessages = (state.sentPrivateMessages || []).filter(function (message) {
+                return message.id !== messageId;
+            });
+            render();
+        }).catch(function () {
+            state.privateUploadStatus = "Could not delete that message. Try again in a moment.";
+            render();
+        });
+    }
+
+    function readLastActiveDate() {
+        try {
+            return String(localStorage.getItem(LAST_ACTIVE_DATE_KEY) || "");
+        } catch (err) {
+            return "";
+        }
+    }
+
+    function rememberActiveDate() {
+        try {
+            localStorage.setItem(LAST_ACTIVE_DATE_KEY, todayKey());
+        } catch (err) {}
+    }
+
+    function handleDayRollover() {
+        var today = todayKey();
+        var last = readLastActiveDate();
+        rememberActiveDate();
+        if (!last || last === today) return false;
+        if (!canOpenToday()) return false;
+        persistCurrentDraft();
+        refreshHomeFeeds(true);
+        if (state.screen !== "home") {
+            setScreen("home");
+        } else {
+            render();
+        }
+        return true;
+    }
+
     function render() {
+        captureDropdownScroll();
+        if (state.dictateId) captureVisibleDraft();
+        captureGuidanceUploadDraft();
+        capturePrivateDraft();
+        captureHomeDraft();
+        captureLiveGuidanceMedia();
+        stopDictation();
         var session = requireAuth();
         var profile = session ? getProfile() : null;
         renderTopActions(session);
@@ -2622,6 +4963,7 @@
 
         if (!session) {
             renderGate();
+            paintDropdownUi();
             return;
         }
 
@@ -2631,18 +4973,28 @@
         }
 
         if (state.screen === "onboarding") renderOnboarding(profile);
+        else if (state.screen === "home") renderHome(profile);
         else if (state.screen === "today") renderToday(profile);
         else if (state.screen === "morning") renderMorning(profile);
         else if (state.screen === "midday") renderMidday();
-        else if (state.screen === "evening") renderEvening();
-        else if (state.screen === "sleep") renderSleep();
+        else if (state.screen === "evening" || state.screen === "sleep") renderEvening();
         else if (state.screen === "reset") renderReset(profile);
         else if (state.screen === "goals") renderGoals();
         else if (state.screen === "history") renderHistory();
         else if (state.screen === "history-detail") renderHistoryDetail();
         else if (state.screen === "history-weekly") renderWeeklySummary();
         else if (state.screen === "values") renderValues(profile);
-        else renderToday(profile);
+        else if (state.screen === "admin") renderAdmin();
+        else renderHome(profile);
+        if (state.screen === "today" && state.focusTimer.phase === "running") {
+            startFocusTicker();
+        }
+        if (state.screen === "today" || state.screen === "home") bindLiveGuidanceMedia();
+        paintDropdownUi();
+        if (state.screen === "home" && state.highlightHomeMessage) {
+            state.highlightHomeMessage = false;
+            scrollToHomeMessage();
+        }
     }
 
     function toggleValue(value) {
@@ -2672,7 +5024,7 @@
         profile.onboarded = true;
         saveProfile(profile);
         state.selectedValues = [];
-        setScreen("today");
+        setScreen("home");
     }
 
     function saveTodayMoves() {
@@ -2691,6 +5043,7 @@
         day.morning.movesSavedAt = Date.now();
         stampSection(day.morning);
         saveDay(key, day);
+        syncFocusTimerWithFirstMove();
         state.movesSaveFlash = true;
         render();
 
@@ -2717,6 +5070,7 @@
         }
         if (state.screen === "morning") persistFlowDraft("morning", morningDraftPayload());
         else if (state.screen === "evening") persistFlowDraft("evening", eveningDraftPayload());
+        if (!multi) closeDropdown();
         render();
     }
 
@@ -2733,6 +5087,12 @@
 
     document.addEventListener("submit", function (event) {
         var form = event.target;
+        if (form.id === "circle-form") {
+            event.preventDefault();
+            shareCirclePost();
+            return;
+        }
+
         if (form.id === "gate-form") {
             event.preventDefault();
             var name = form.name.value.trim();
@@ -2765,7 +5125,7 @@
             profile.name = name || client.name;
             profile.email = client.email;
             saveProfile(profile);
-            state.screen = profile.onboarded ? "today" : "onboarding";
+            state.screen = profile.onboarded ? "home" : "onboarding";
             state.selectedValues = profile.values.slice();
             render();
             runCloudSync();
@@ -2774,17 +5134,14 @@
 
         if (form.id === "dichotomy-form") {
             event.preventDefault();
-            state.draft.control = form.control.value.trim();
-            state.draft.release = form.release.value.trim();
-            state.draft.focus = form.focus.value.trim();
-            state.morningStep = "direction";
+            captureVisibleDraft();
             persistFlowDraft("morning", morningDraftPayload());
-            render();
             return;
         }
 
         if (form.id === "moves-form") {
             event.preventDefault();
+            captureVisibleDraft();
             var moves = [{ text: form.move1.value.trim(), done: false }];
             if (form.move2.value.trim()) {
                 moves.push({ text: form.move2.value.trim(), done: false });
@@ -2834,45 +5191,34 @@
             return;
         }
 
-        if (form.id === "evening-form") {
+        if (form.id === "evening-form" || form.id === "sleep-form") {
             event.preventDefault();
+            captureVisibleDraft();
             var eveningKey = todayKey();
             var eveningDay = getDay(eveningKey);
+            var previousEvening = eveningDay.evening || {};
+            var previousSleep = eveningDay.sleep || {};
+            var reflection = String((form.reflection && form.reflection.value) || state.draft.reflection || "").trim();
+            var journal = String((form.journal && form.journal.value) || state.draft.journal || "").trim();
             eveningDay.evening = stampSection({
                 complete: true,
-                didWell: form.didWell.value.trim(),
-                slipped: form.slipped.value.trim(),
-                repeat: form.repeat.value.trim(),
-                helpNext: form.helpNext.value.trim(),
+                reflection: reflection,
+                didWell: reflection || previousEvening.didWell || "",
+                slipped: previousEvening.slipped || "",
+                repeat: previousEvening.repeat || "",
+                helpNext: previousEvening.helpNext || "",
                 mood: state.draft.mood || "",
                 energy: state.draft.energy || ""
             });
-            saveDay(eveningKey, eveningDay);
-            clearFlowDraft("evening");
-            state.draft = {};
-            setScreen("today");
-            return;
-        }
-
-        if (form.id === "sleep-form") {
-            event.preventDefault();
-            var sleepKey = todayKey();
-            var sleepDay = getDay(sleepKey);
-            var sleepMoves = form.querySelectorAll("[data-move]");
-            Array.prototype.forEach.call(sleepMoves, function (input) {
-                var index = Number(input.getAttribute("data-move"));
-                if (sleepDay.morning && sleepDay.morning.moves && sleepDay.morning.moves[index]) {
-                    sleepDay.morning.moves[index].done = Boolean(input.checked);
-                }
-            });
-            if (sleepDay.morning) stampSection(sleepDay.morning);
-            sleepDay.sleep = stampSection({
+            eveningDay.sleep = stampSection({
                 complete: true,
                 savedAt: Date.now(),
-                goalsNote: form.goalsNote.value.trim(),
-                journal: form.journal.value.trim()
+                goalsNote: previousSleep.goalsNote || state.draft.goalsNote || "",
+                journal: journal
             });
-            saveDay(sleepKey, sleepDay);
+            eveningDay.sleepUnload = form.sleepUnload ? form.sleepUnload.value.trim() : String(state.draft.sleepUnload || eveningDay.sleepUnload || "").trim();
+            saveDay(eveningKey, eveningDay);
+            clearFlowDraft("evening");
             clearFlowDraft("sleep");
             state.draft = {};
             setScreen("today");
@@ -2972,7 +5318,7 @@
         var brand = event.target.closest(".brand");
         if (brand) {
             event.preventDefault();
-            goToTodayFromBrand();
+            goToHomeFromBrand();
             return;
         }
 
@@ -2986,11 +5332,35 @@
             return;
         }
 
-        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics]");
+        var target = event.target.closest("[data-action], [data-value], [data-flow], [data-nav], [data-direction], [data-mind], [data-history], [data-move], [data-mood], [data-energy], [data-chip], [data-move-suggestion], [data-grounding], [data-listen], [data-guidance-listen], [data-dictate], [data-goal-level], [data-goal-starter], [data-goal-edit], [data-goal-complete], [data-goal-remove], [data-cal-day], [data-cal-nav], [data-plan-edit], [data-plan-remove], [data-ics], [data-dropdown-toggle], [data-focus-min], [data-breath-mode], [data-circle-cat], [data-circle-filter], [data-circle-remove], [data-admin-panel], [data-private-delete]");
         if (!target) return;
+
+        if (target.hasAttribute("data-dropdown-toggle")) {
+            captureVisibleDraft();
+            captureGoalsDraft();
+            var dropdownId = target.getAttribute("data-dropdown-toggle");
+            if (state.openDropdown === dropdownId) closeDropdown();
+            else {
+                state.openDropdown = dropdownId;
+                dropdownPanelScroll = 0;
+                dropdownJustOpened = true;
+            }
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-dictate")) {
+            startDictation(target.getAttribute("data-dictate"));
+            return;
+        }
 
         if (target.hasAttribute("data-listen")) {
             speakOrStop(target.getAttribute("data-listen"), target.getAttribute("data-listen-text"));
+            return;
+        }
+
+        if (target.hasAttribute("data-guidance-listen")) {
+            toggleGuidanceListen();
             return;
         }
 
@@ -3004,10 +5374,23 @@
             return;
         }
 
+        if (target.hasAttribute("data-breath-mode")) {
+            var nextMode = target.getAttribute("data-breath-mode");
+            if (!BREATH_MODES[nextMode]) return;
+            if (state.resetTimer.mode === nextMode && !state.resetTimer.running && !state.resetTimer.complete && state.resetTimer.elapsedMs === 0) {
+                return;
+            }
+            resetBreathSession(true);
+            state.resetTimer.mode = nextMode;
+            render();
+            return;
+        }
+
         if (target.hasAttribute("data-goal-starter")) {
             captureGoalsDraft();
             state.goalDraft = state.goalDraft || { text: "", targetDate: "" };
             state.goalDraft.text = target.getAttribute("data-goal-starter");
+            closeDropdown();
             render();
             return;
         }
@@ -3109,6 +5492,7 @@
                 state.draft.energy = Number(target.getAttribute("data-energy"));
             }
             persistCurrentDraft();
+            closeDropdown();
             render();
             return;
         }
@@ -3126,6 +5510,7 @@
         if (target.hasAttribute("data-grounding")) {
             var grounding = target.getAttribute("data-grounding");
             state.resetGrounding = state.resetGrounding === grounding ? "" : grounding;
+            closeDropdown();
             render();
             return;
         }
@@ -3135,24 +5520,66 @@
             if (action === "sign-out") {
                 persistCurrentDraft();
                 stopSpeech();
+                stopDictation();
+                resetFocusTimer(false);
+                state.focusNote = "";
+                stopAdminCapture(true);
                 clearSession();
                 state.screen = "gate";
                 state.draft = {};
+                state.guidanceUploadOpen = false;
+                state.guidanceUploadTitle = "";
+                state.guidanceUploadNote = "";
+                state.guidanceUploadStatus = "";
+                state.guidanceUploadBusy = false;
+                state.guidanceUploadFileName = "";
+                guidanceUploadFile = null;
                 render();
             } else if (action === "save-values") {
                 saveValues();
             } else if (action === "save-moves") {
                 saveTodayMoves();
+            } else if (action === "open-admin") {
+                openAdminScreen();
+            } else if (action === "record-admin-audio" || action === "rerecord-admin-audio") {
+                startAdminRecording("audio", state.adminPanel === "private" ? "private" : "community");
+            } else if (action === "record-admin-video" || action === "rerecord-admin-video") {
+                startAdminRecording("video", state.adminPanel === "private" ? "private" : "community");
+            } else if (action === "stop-admin-record") {
+                stopAdminRecording();
+            } else if (action === "publish-guidance-clip") {
+                publishGuidanceClip();
+            } else if (action === "remove-guidance-clip") {
+                removeGuidanceClip();
+            } else if (action === "send-private-message") {
+                sendPrivateMemberMessage();
             } else if (action === "open-reset") {
                 state.resetGrounding = "";
                 setScreen("reset");
             } else if (action === "open-monthly-focus") {
                 state.goalLevel = "monthly";
                 setScreen("goals");
+            } else if (action === "open-current-focus") {
+                var primary = getPrimaryGoal();
+                state.goalLevel = primary && primary.level ? primary.level : "monthly";
+                setScreen("goals");
             } else if (action === "open-weekly") {
                 setScreen("history-weekly");
             } else if (action === "export-weekly") {
                 setScreen("history-weekly");
+            } else if (action === "toggle-backup") {
+                state.backupOpen = !state.backupOpen;
+                render();
+            } else if (action === "toggle-go-deeper") {
+                captureVisibleDraft();
+                state.morningGoDeeper = !state.morningGoDeeper;
+                persistFlowDraft("morning", morningDraftPayload());
+                render();
+            } else if (action === "open-home-message") {
+                persistCurrentDraft();
+                state.draft = {};
+                state.highlightHomeMessage = true;
+                setScreen("home", { highlightMessage: true });
             } else if (action === "copy-weekly") {
                 copyWeeklySummary();
             } else if (action === "download-weekly") {
@@ -3197,26 +5624,60 @@
                 state.planEditId = null;
                 state.planDraft = { title: "", time: "", note: "" };
                 render();
-            } else if (action === "breath-start") {
-                if (state.resetTimer.complete) {
-                    state.resetTimer.elapsedMs = 0;
-                    state.resetTimer.complete = false;
+            } else if (action === "breath-start" || action === "breath-again") {
+                resetBreathSession(true);
+                state.resetTimer.running = true;
+                state.resetTimer.startedAt = Date.now();
+                render();
+            } else if (action === "breath-stop") {
+                resetBreathSession(true);
+                render();
+            } else if (action === "open-focus-timer") {
+                state.focusNote = "";
+                window.clearTimeout(focusNoteTimer);
+                if (state.focusTimer.phase === "idle") {
+                    state.focusTimer.remainingMs = focusDurationMs(state.focusTimer.durationMin || DEFAULT_FOCUS_MIN);
                 }
-                if (!state.resetTimer.running) {
-                    state.resetTimer.running = true;
-                    state.resetTimer.startedAt = Date.now();
-                    startResetTicker();
-                    var startBtn = viewEl.querySelector('[data-action="breath-start"]');
-                    if (startBtn) startBtn.textContent = "Running";
+                state.focusTimer.open = true;
+                render();
+            } else if (action === "focus-start") {
+                var startMs = focusDurationMs(state.focusTimer.durationMin || DEFAULT_FOCUS_MIN);
+                state.focusTimer.open = true;
+                state.focusTimer.phase = "running";
+                state.focusTimer.remainingMs = startMs;
+                state.focusTimer.endsAt = Date.now() + startMs;
+                render();
+            } else if (action === "focus-pause-resume") {
+                if (state.focusTimer.phase === "running") {
+                    state.focusTimer.remainingMs = currentFocusRemaining();
+                    state.focusTimer.endsAt = null;
+                    state.focusTimer.phase = "paused";
+                    clearFocusTicker();
+                    render();
+                } else if (state.focusTimer.phase === "paused") {
+                    state.focusTimer.endsAt = Date.now() + Math.max(0, state.focusTimer.remainingMs);
+                    state.focusTimer.phase = "running";
+                    render();
                 }
-            } else if (action === "breath-pause") {
-                if (state.resetTimer.running) stopResetTimer(false);
-                var pausedBtn = viewEl.querySelector('[data-action="breath-start"]');
-                if (pausedBtn) pausedBtn.textContent = "Start";
-            } else if (action === "breath-reset") {
-                stopResetTimer(false);
-                state.resetTimer.elapsedMs = 0;
-                state.resetTimer.complete = false;
+            } else if (action === "focus-done-early") {
+                finishFocusTimer(false);
+            } else if (action === "focus-cancel") {
+                resetFocusTimer(false);
+                render();
+            } else if (action === "focus-yes") {
+                completeFirstMorningMove();
+                resetFocusTimer(false);
+                showFocusNote("Done. One honest move completed.");
+                render();
+            } else if (action === "focus-not-yet") {
+                resetFocusTimer(false);
+                showFocusNote("That's okay. Starting counts—you can come back to it anytime.");
+                render();
+            } else if (action === "use-parked-move") {
+                applyParkedTextToFirstMove(parkedUnloadForToday());
+                render();
+            } else if (action === "dismiss-parked-unload") {
+                markParkedUnloadHandled();
                 render();
             } else if (action === "morning-yes") {
                 var profile = getProfile();
@@ -3234,10 +5695,12 @@
                 persistFlowDraft("morning", morningDraftPayload());
                 render();
             } else if (action === "continue-after-pause" || action === "after-quote") {
-                state.morningStep = "dichotomy";
+                captureVisibleDraft();
+                state.morningStep = "direction";
                 persistFlowDraft("morning", morningDraftPayload());
                 render();
             } else if (action === "save-direction") {
+                captureVisibleDraft();
                 var custom = document.getElementById("direction-text").value.trim();
                 var direction = custom || state.draft.direction;
                 if (!direction) {
@@ -3267,22 +5730,13 @@
                 } else {
                     restoreMorningDraft();
                 }
-            } else if (flow === "evening") {
+            } else if (flow === "evening" || flow === "sleep") {
                 restoreEveningDraft();
+                flow = "evening";
             } else if (flow === "midday") {
                 var middayDraft = getDraftStore().midday;
                 var existingMidday = getDay(todayKey()).midday;
                 state.draft = middayDraft || (existingMidday && existingMidday.complete ? { mind: existingMidday.mind, note: existingMidday.note || "" } : {});
-            } else if (flow === "sleep") {
-                var sleepDraft = getDraftStore().sleep;
-                var existingSleep = getDay(todayKey()).sleep;
-                if (sleepDraft) {
-                    state.draft.goalsNote = sleepDraft.goalsNote || "";
-                    state.draft.journal = sleepDraft.journal || "";
-                } else if (existingSleep && existingSleep.complete) {
-                    state.draft.goalsNote = existingSleep.goalsNote || "";
-                    state.draft.journal = existingSleep.journal || "";
-                }
             }
             setScreen(flow);
             return;
@@ -3292,7 +5746,7 @@
             persistCurrentDraft();
             var nav = target.getAttribute("data-nav");
             if (nav === "values") state.selectedValues = [];
-            if (nav === "today") state.draft = {};
+            if (nav === "today" || nav === "home") state.draft = {};
             if (nav === "goals") {
                 state.goalLevel = state.goalLevel || "monthly";
                 ensureCalendarState();
@@ -3301,11 +5755,49 @@
             return;
         }
 
+        if (target.hasAttribute("data-circle-cat")) {
+            captureHomeDraft();
+            state.circleCategory = target.getAttribute("data-circle-cat");
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-circle-filter")) {
+            captureHomeDraft();
+            state.circleFilter = target.getAttribute("data-circle-filter");
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-circle-remove")) {
+            removeCirclePost(target.getAttribute("data-circle-remove"));
+            return;
+        }
+
+        if (target.hasAttribute("data-admin-panel")) {
+            captureGuidanceUploadDraft();
+            capturePrivateDraft();
+            stopAdminCapture(false);
+            state.adminPanel = target.getAttribute("data-admin-panel") === "private" ? "private" : "community";
+            if (state.adminPanel === "private") {
+                ensureRecipientKeys();
+                ensureSentPrivateMessages();
+            }
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-private-delete")) {
+            deleteSentPrivateMessage(target.getAttribute("data-private-delete"));
+            return;
+        }
+
         if (target.hasAttribute("data-direction")) {
             captureVisibleDraft();
             state.draft.direction = target.getAttribute("data-direction");
             state.draft.directionCustom = "";
             persistFlowDraft("morning", morningDraftPayload());
+            closeDropdown();
             render();
             return;
         }
@@ -3315,6 +5807,17 @@
             var note = document.getElementById("midday-note");
             if (note) state.draft.note = note.value;
             persistFlowDraft("midday", { mind: state.draft.mind, note: state.draft.note || "" });
+            closeDropdown();
+            render();
+            return;
+        }
+
+        if (target.hasAttribute("data-focus-min")) {
+            if (state.focusTimer.phase !== "idle") return;
+            var minutes = Number(target.getAttribute("data-focus-min"));
+            if (FOCUS_DURATIONS.indexOf(minutes) === -1) return;
+            state.focusTimer.durationMin = minutes;
+            state.focusTimer.remainingMs = focusDurationMs(minutes);
             render();
             return;
         }
@@ -3325,8 +5828,40 @@
         }
     });
 
+    document.addEventListener("click", function (event) {
+        if (!state.openDropdown) return;
+        if (clickedInsideDropdown(event)) return;
+        captureVisibleDraft();
+        captureGoalsDraft();
+        dismissOpenDropdownDom();
+    });
+
+    document.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape" || !state.openDropdown) return;
+        captureVisibleDraft();
+        captureGoalsDraft();
+        closeDropdown();
+        render();
+    });
+
     document.addEventListener("input", function (event) {
+        if (event.target.id === "guidance-clip-title" || event.target.id === "guidance-clip-note") {
+            captureGuidanceUploadDraft();
+            return;
+        }
+        if (event.target.id === "circle-body") {
+            captureHomeDraft();
+            return;
+        }
+        if (event.target.id === "private-title" || event.target.id === "private-body") {
+            capturePrivateDraft();
+            return;
+        }
         if (!event.target.matches("textarea, input[type='text'], input[type='date'], input[type='time']")) return;
+        if (state.dictateId && event.target.id === state.dictateId && !dictateSession.applying) {
+            stopDictation();
+            showDictateNote(event.target.id, "");
+        }
         if (state.screen === "gate" || state.screen === "onboarding" || state.screen === "values") return;
         if (state.screen === "goals") {
             captureGoalsDraft();
@@ -3349,8 +5884,37 @@
             importBackupFile(file);
             return;
         }
+        if (input.id === "guidance-clip-file") {
+            captureGuidanceUploadDraft();
+            guidanceUploadFile = input.files && input.files[0] ? input.files[0] : null;
+            state.guidanceUploadFileName = guidanceUploadFile ? guidanceUploadFile.name : "";
+            state.guidanceUploadStatus = "";
+            state.adminRecordMode = "";
+            state.adminRecordPhase = "idle";
+            state.adminRecordMs = 0;
+            revokeAdminPreview();
+            render();
+            return;
+        }
+        if (input.id === "private-clip-file") {
+            capturePrivateDraft();
+            privateUploadFile = input.files && input.files[0] ? input.files[0] : null;
+            state.privateUploadFileName = privateUploadFile ? privateUploadFile.name : "";
+            state.privateUploadStatus = "";
+            state.adminRecordMode = "";
+            state.adminRecordPhase = "idle";
+            state.adminRecordMs = 0;
+            state.adminRecordTarget = "private";
+            revokeAdminPreview();
+            render();
+            return;
+        }
+        if (input.id === "private-recipient") {
+            capturePrivateDraft();
+            return;
+        }
         if (!input.matches("[data-move]")) return;
-        if (state.screen === "sleep") captureSleepDraft();
+        if (state.screen === "sleep" || state.screen === "evening") captureSleepDraft();
         var key = todayKey();
         var day = getDay(key);
         if (!day.morning || !day.morning.moves) return;
@@ -3358,10 +5922,39 @@
         day.morning.moves[index].done = input.checked;
         stampSection(day.morning);
         saveDay(key, day);
+        if (index === 0) syncFocusTimerWithFirstMove();
         render();
     });
 
-    window.addEventListener("pagehide", persistCurrentDraft);
+    window.addEventListener("pagehide", function () {
+        stopSpeech();
+        stopDictation();
+        stopAdminCapture(false);
+        persistCurrentDraft();
+        clearFocusTicker();
+        resetBreathSession(true);
+    });
+    window.addEventListener("pageshow", function () {
+        resumeFocusTimerIfNeeded();
+    });
+    document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") {
+            handleDayRollover();
+            resumeFocusTimerIfNeeded();
+        }
+    });
+    window.addEventListener("focus", function () {
+        handleDayRollover();
+    });
+    window.addEventListener("hashchange", function () {
+        if (!canOpenToday()) return;
+        var hash = String(window.location.hash || "").replace(/^#/, "").toLowerCase();
+        if (hash === "sleep" || hash === "evening") {
+            persistCurrentDraft();
+            restoreEveningDraft();
+            setScreen("evening");
+        }
+    });
     window.addEventListener("beforeunload", persistCurrentDraft);
 
     if (window.AltioraCloud && typeof window.AltioraCloud.onStatus === "function") {
@@ -3378,15 +5971,21 @@
 
     if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js?v=15", { scope: "./" }).catch(function () {});
+            navigator.serviceWorker.register("sw.js?v=29", { scope: "./" }).catch(function () {});
         });
     }
 
     var session = getSession();
     if (session && findClient(session.email, session.code)) {
         var profile = getProfile();
-        state.screen = profile && profile.onboarded ? "today" : "onboarding";
+        state.screen = profile && profile.onboarded ? "home" : "onboarding";
+        var hash = String(window.location.hash || "").replace(/^#/, "").toLowerCase();
+        if (profile && profile.onboarded && (hash === "sleep" || hash === "evening")) {
+            restoreEveningDraft();
+            state.screen = "evening";
+        }
     }
+    handleDayRollover();
     render();
     if (session && findClient(session.email, session.code)) {
         runCloudSync();

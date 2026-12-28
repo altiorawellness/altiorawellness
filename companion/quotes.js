@@ -1,11 +1,11 @@
 /**
  * Stoic quote bank for Altiora Companion.
- * Seven quotes per value so a daily morning practice can go a full week
- * without repeating a line, even if a client chose a single value.
+ * Existing quotes are kept. Added lines focus on self-reflection, guidance,
+ * perseverance, resilience, goals, and vision, drawn from the Stoic tradition.
  *
  * Wording follows public-domain translations (George Long, Elizabeth Carter,
- * Richard Gummere), lightly modernised for readability. Every line is
- * attributed to a Stoic author and work.
+ * Richard Gummere, R. D. Hicks, Cora Lutz, Bernadotte Perrin), lightly
+ * modernised for readability. Every line is attributed to a Stoic author and work.
  */
 window.ALTIORA_VALUES = [
   "Courage",
@@ -44,7 +44,9 @@ window.ALTIORA_QUOTES = {
     { id: "courage-4", text: "There are more things likely to frighten us than there are to crush us; we suffer more often in imagination than in reality.", author: "Seneca", source: "Moral Letters, 13" },
     { id: "courage-5", text: "If you want to improve, be content to be thought foolish and stupid with regard to external things.", author: "Epictetus", source: "Enchiridion, 13" },
     { id: "courage-6", text: "Look within. Within is the fountain of good, and it will ever bubble up, if you will ever dig.", author: "Marcus Aurelius", source: "Meditations, 7.59" },
-    { id: "courage-7", text: "No man is more unhappy than he who never faces adversity. For he is not permitted to prove himself.", author: "Seneca", source: "On Providence, 4" }
+    { id: "courage-7", text: "No man is more unhappy than he who never faces adversity. For he is not permitted to prove himself.", author: "Seneca", source: "On Providence, 4" },
+    { id: "courage-8", text: "Is drawing water all I do? Do I not dig? Do I not water the garden, or undertake any other labour for the love of philosophy?", author: "Cleanthes", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.169" },
+    { id: "courage-9", text: "A woman too of the right sort must have courage and be wholly free of cowardice, so that she will neither be swayed by hardships nor by fear.", author: "Musonius Rufus", source: "Lectures, 4" }
   ],
   Trust: [
     { id: "trust-1", text: "Ponder for a long time whether you shall admit a given person to your friendship; but when you have decided to admit him, welcome him with all your heart and soul.", author: "Seneca", source: "Moral Letters, 3" },
@@ -71,7 +73,8 @@ window.ALTIORA_QUOTES = {
     { id: "commitment-4", text: "The impediment to action advances action. What stands in the way becomes the way.", author: "Marcus Aurelius", source: "Meditations, 5.20" },
     { id: "commitment-5", text: "Begin at once to live, and count each separate day as a separate life.", author: "Seneca", source: "Moral Letters, 101" },
     { id: "commitment-6", text: "Well-being is realised by small steps, but is truly no small thing.", author: "Zeno of Citium", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.26" },
-    { id: "commitment-7", text: "No great thing is created suddenly, any more than a bunch of grapes or a fig. There must be time.", author: "Epictetus", source: "Discourses, 1.15" }
+    { id: "commitment-7", text: "No great thing is created suddenly, any more than a bunch of grapes or a fig. There must be time.", author: "Epictetus", source: "Discourses, 1.15" },
+    { id: "commitment-8", text: "A man who wishes to become good must not only be thoroughly familiar with the precepts which are conducive to virtue, but must also be earnest and zealous in applying these principles.", author: "Musonius Rufus", source: "Lectures, 6" }
   ],
   Wisdom: [
     { id: "wisdom-1", text: "The universe is transformation: life is opinion.", author: "Marcus Aurelius", source: "Meditations, 4.3" },
@@ -80,7 +83,9 @@ window.ALTIORA_QUOTES = {
     { id: "wisdom-4", text: "No man is free who is not master of himself.", author: "Epictetus", source: "Discourses, 2.1" },
     { id: "wisdom-5", text: "He is a wise man who does not grieve for the things which he has not, but rejoices for those which he has.", author: "Epictetus", source: "Fragments" },
     { id: "wisdom-6", text: "The whole future lies in uncertainty: live immediately.", author: "Seneca", source: "On the Shortness of Life, 9" },
-    { id: "wisdom-7", text: "The happiness of your life depends upon the quality of your thoughts.", author: "Marcus Aurelius", source: "Meditations, 5.16" }
+    { id: "wisdom-7", text: "The happiness of your life depends upon the quality of your thoughts.", author: "Marcus Aurelius", source: "Meditations, 5.16" },
+    { id: "wisdom-8", text: "If I had followed the multitude, I should not have studied philosophy.", author: "Chrysippus", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.182" },
+    { id: "wisdom-9", text: "Give them to discover the wisdom by which you govern all things with justice.", author: "Cleanthes", source: "Hymn to Zeus" }
   ],
   Humility: [
     { id: "humility-1", text: "Receive without conceit, release without struggle.", author: "Marcus Aurelius", source: "Meditations, 8.33" },
@@ -89,7 +94,10 @@ window.ALTIORA_QUOTES = {
     { id: "humility-4", text: "Do not act as if you were going to live ten thousand years. Death hangs over you. While you live, while it is in your power, be good.", author: "Marcus Aurelius", source: "Meditations, 4.17" },
     { id: "humility-5", text: "Be tolerant with others and strict with yourself.", author: "Marcus Aurelius", source: "Meditations" },
     { id: "humility-6", text: "Whenever you are about to find fault with someone, ask yourself: What fault of mine most nearly resembles the one I am about to criticise?", author: "Marcus Aurelius", source: "Meditations, 10.30" },
-    { id: "humility-7", text: "The more we value things outside our control, the less control we have.", author: "Epictetus", source: "Discourses" }
+    { id: "humility-7", text: "The more we value things outside our control, the less control we have.", author: "Epictetus", source: "Discourses" },
+    { id: "humility-8", text: "An old man with grey hairs and no wits.", author: "Cleanthes", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.171" },
+    { id: "humility-9", text: "Only let them not blame my life. I will begin to speak when I am not going to say what were better left unsaid.", author: "Cato the Younger", source: "Plutarch, Life of Cato the Younger, 4.2" },
+    { id: "humility-10", text: "Nothing is more unbecoming than arrogance, especially in the young.", author: "Zeno of Citium", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.22" }
   ],
   Integrity: [
     { id: "integrity-1", text: "Just that you do the right thing. The rest doesn't matter.", author: "Marcus Aurelius", source: "Meditations, 6.2" },
@@ -98,7 +106,8 @@ window.ALTIORA_QUOTES = {
     { id: "integrity-4", text: "A man should be upright, not be kept upright.", author: "Marcus Aurelius", source: "Meditations, 3.5" },
     { id: "integrity-5", text: "If it is not right, do not do it. If it is not true, do not say it.", author: "Marcus Aurelius", source: "Meditations, 12.17" },
     { id: "integrity-6", text: "Let your principles be seen in your actions, not in your arguments.", author: "Epictetus", source: "Discourses, 3.21" },
-    { id: "integrity-7", text: "No man can live a happy life, or even a supportable life, without the study of wisdom.", author: "Seneca", source: "Moral Letters, 16" }
+    { id: "integrity-7", text: "No man can live a happy life, or even a supportable life, without the study of wisdom.", author: "Seneca", source: "Moral Letters, 16" },
+    { id: "integrity-8", text: "I had rather men should ask why my statue is not set up, than why it is.", author: "Cato the Younger", source: "Plutarch, Precepts of Statecraft, 27" }
   ],
   Discipline: [
     { id: "discipline-1", text: "Practise yourself, for heaven's sake, in little things; and thence proceed to greater.", author: "Epictetus", source: "Discourses, 1.18" },
@@ -107,7 +116,10 @@ window.ALTIORA_QUOTES = {
     { id: "discipline-4", text: "Confine yourself to the present.", author: "Marcus Aurelius", source: "Meditations, 8.36" },
     { id: "discipline-5", text: "No great thing is created suddenly. First the blossom, then the fruit, then the ripening.", author: "Epictetus", source: "Discourses, 1.15" },
     { id: "discipline-6", text: "Wipe out vain fancy; check impulse; quench desire; keep the ruling faculty in its own power.", author: "Marcus Aurelius", source: "Meditations, 9.7" },
-    { id: "discipline-7", text: "We must discipline ourselves to distinguish what is in our control from what is not.", author: "Epictetus", source: "Discourses, 1.1" }
+    { id: "discipline-7", text: "We must discipline ourselves to distinguish what is in our control from what is not.", author: "Epictetus", source: "Discourses, 1.1" },
+    { id: "discipline-8", text: "Virtue is not simply theoretical knowledge, but it is practical application as well, just like the arts of medicine and music.", author: "Musonius Rufus", source: "Lectures, 6" },
+    { id: "discipline-9", text: "In effectiveness, practice takes precedence over theory as being more influential in leading men to action.", author: "Musonius Rufus", source: "Lectures, 5" },
+    { id: "discipline-10", text: "While they were playing at ball, I was digging hard and barren ground.", author: "Cleanthes", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.171" }
   ],
   Patience: [
     { id: "patience-1", text: "The best revenge is not to be like your enemy.", author: "Marcus Aurelius", source: "Meditations, 6.6" },
@@ -116,7 +128,8 @@ window.ALTIORA_QUOTES = {
     { id: "patience-4", text: "Bear and forbear.", author: "Epictetus", source: "Fragments, recorded by Aulus Gellius" },
     { id: "patience-5", text: "Nothing great is produced suddenly.", author: "Epictetus", source: "Discourses, 1.15" },
     { id: "patience-6", text: "Time discovers truth.", author: "Seneca", source: "On Anger, 2.22" },
-    { id: "patience-7", text: "Hold to the work that is in front of you, and do it as a human being should.", author: "Marcus Aurelius", source: "Meditations, 6.2" }
+    { id: "patience-7", text: "Hold to the work that is in front of you, and do it as a human being should.", author: "Marcus Aurelius", source: "Meditations, 6.2" },
+    { id: "patience-8", text: "There is nothing we stand so much in need of as time.", author: "Zeno of Citium", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.23" }
   ],
   Compassion: [
     { id: "compassion-1", text: "Men exist for the sake of one another. Teach them then, or bear with them.", author: "Marcus Aurelius", source: "Meditations, 8.59" },
@@ -134,7 +147,9 @@ window.ALTIORA_QUOTES = {
     { id: "responsibility-4", text: "Don't demand that things happen as you wish, but wish that they happen as they do happen, and you will go on well.", author: "Epictetus", source: "Enchiridion, 8" },
     { id: "responsibility-5", text: "The chief task in life is simply this: to identify and separate matters so that I can say clearly to myself which are externals not under my control, and which have to do with the choices I actually control.", author: "Epictetus", source: "Discourses, 2.5" },
     { id: "responsibility-6", text: "You are a little soul carrying a corpse.", author: "Epictetus, quoted by Marcus Aurelius", source: "Meditations, 4.41" },
-    { id: "responsibility-7", text: "First learn the meaning of what you say, and then speak.", author: "Epictetus", source: "Enchiridion, 33" }
+    { id: "responsibility-7", text: "First learn the meaning of what you say, and then speak.", author: "Epictetus", source: "Enchiridion, 33" },
+    { id: "responsibility-8", text: "The first and closest circle is the one which a person has drawn as though around a centre, his own mind.", author: "Hierocles", source: "Stobaeus, Anthology, 4.671" },
+    { id: "responsibility-9", text: "It is the task of a well-tempered man to draw the circles together somehow towards the centre.", author: "Hierocles", source: "Stobaeus, Anthology, 4.671" }
   ],
   Presence: [
     { id: "presence-1", text: "Confine yourself to the present.", author: "Marcus Aurelius", source: "Meditations, 8.36" },
@@ -143,7 +158,8 @@ window.ALTIORA_QUOTES = {
     { id: "presence-4", text: "Nowhere can man find a quieter or more untroubled retreat than in his own soul.", author: "Marcus Aurelius", source: "Meditations, 4.3" },
     { id: "presence-5", text: "The whole future lies in uncertainty: live immediately.", author: "Seneca", source: "On the Shortness of Life, 9" },
     { id: "presence-6", text: "Let not your mind wander from the present. Attend to the work in front of you.", author: "Marcus Aurelius", source: "Meditations, 8.36" },
-    { id: "presence-7", text: "It is not that we have a short time to live, but that we waste a lot of it.", author: "Seneca", source: "On the Shortness of Life, 1" }
+    { id: "presence-7", text: "It is not that we have a short time to live, but that we waste a lot of it.", author: "Seneca", source: "On the Shortness of Life, 1" },
+    { id: "presence-8", text: "Hold every hour in your grasp. Lay hold of today's task, and you will not need to depend so much upon tomorrow's.", author: "Seneca", source: "Moral Letters, 1" }
   ],
   Resilience: [
     { id: "resilience-1", text: "The cucumber is bitter? Then throw it out. There are brambles in the path? Then turn aside. That is enough.", author: "Marcus Aurelius", source: "Meditations, 8.50" },
@@ -152,7 +168,9 @@ window.ALTIORA_QUOTES = {
     { id: "resilience-4", text: "Difficulties strengthen the mind, as labour does the body.", author: "Seneca", source: "On Providence" },
     { id: "resilience-5", text: "Choose not to be harmed — and you won't feel harmed. Don't feel harmed — and you haven't been.", author: "Marcus Aurelius", source: "Meditations, 4.7" },
     { id: "resilience-6", text: "The universe is change; our life is what our thoughts make it.", author: "Marcus Aurelius", source: "Meditations, 4.3" },
-    { id: "resilience-7", text: "Fire tests gold, misfortune tests brave men.", author: "Seneca", source: "On Providence, 5" }
+    { id: "resilience-7", text: "Fire tests gold, misfortune tests brave men.", author: "Seneca", source: "On Providence, 5" },
+    { id: "resilience-8", text: "Exile does not deprive us of water, earth, air, or the sun, or indeed even of the society of men.", author: "Musonius Rufus", source: "Lectures, 9" },
+    { id: "resilience-9", text: "Lead me, O Zeus, and thou, O Destiny, the way that I am bid by you to go. To follow I am ready. If I choose not, I make myself a wretch, and still must follow.", author: "Cleanthes", source: "quoted by Epictetus, Enchiridion, 53" }
   ],
   Gratitude: [
     { id: "gratitude-1", text: "When you arise in the morning, think of what a precious privilege it is to be alive — to breathe, to think, to enjoy, to love.", author: "Marcus Aurelius", source: "Meditations" },
@@ -179,7 +197,9 @@ window.ALTIORA_QUOTES = {
     { id: "clarity-4", text: "Ask yourself: is this necessary?", author: "Marcus Aurelius", source: "Meditations, 4.24" },
     { id: "clarity-5", text: "Men are disturbed not by things, but by the views which they take of things.", author: "Epictetus", source: "Enchiridion, 5" },
     { id: "clarity-6", text: "The happiness of your life depends upon the quality of your thoughts.", author: "Marcus Aurelius", source: "Meditations, 5.16" },
-    { id: "clarity-7", text: "First say to yourself what you would be; and then do what you have to do.", author: "Epictetus", source: "Discourses, 3.23" }
+    { id: "clarity-7", text: "First say to yourself what you would be; and then do what you have to do.", author: "Epictetus", source: "Discourses, 3.23" },
+    { id: "clarity-8", text: "If we want to master the sciences, there is nothing so fatal as conceit.", author: "Zeno of Citium", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.23" },
+    { id: "clarity-9", text: "The reason why we have two ears and only one mouth is that we may listen the more and talk the less.", author: "Zeno of Citium", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.23" }
   ],
   Service: [
     { id: "service-1", text: "What is not good for the swarm is not good for the bee.", author: "Marcus Aurelius", source: "Meditations, 6.54" },
@@ -188,7 +208,9 @@ window.ALTIORA_QUOTES = {
     { id: "service-4", text: "Wherever there is a human being, there is an opportunity for a kindness.", author: "Seneca", source: "Moral Letters, 95" },
     { id: "service-5", text: "Men exist for the sake of one another. Teach them then, or bear with them.", author: "Marcus Aurelius", source: "Meditations, 8.59" },
     { id: "service-6", text: "A person's worth is measured by the worth of what he values.", author: "Marcus Aurelius", source: "Meditations, 7.3" },
-    { id: "service-7", text: "No one can live happily who has regard to himself alone and transforms everything into a question of his own utility.", author: "Seneca", source: "Moral Letters, 48" }
+    { id: "service-7", text: "No one can live happily who has regard to himself alone and transforms everything into a question of his own utility.", author: "Seneca", source: "Moral Letters, 48" },
+    { id: "service-8", text: "Each of us is as it were entirely encompassed by many circles, some smaller, others larger, the latter enclosing the former.", author: "Hierocles", source: "Stobaeus, Anthology, 4.671" },
+    { id: "service-9", text: "The furthest and largest circle, which contains all the circles, is that of the whole race of human beings.", author: "Hierocles", source: "Stobaeus, Anthology, 4.671" }
   ],
   Respect: [
     { id: "respect-1", text: "Be tolerant with others and strict with yourself.", author: "Marcus Aurelius", source: "Meditations" },
@@ -206,7 +228,10 @@ window.ALTIORA_QUOTES = {
     { id: "perseverance-4", text: "If you want to improve, be content to be thought foolish and stupid with regard to external things.", author: "Epictetus", source: "Enchiridion, 13" },
     { id: "perseverance-5", text: "Hold to the work that is in front of you.", author: "Marcus Aurelius", source: "Meditations" },
     { id: "perseverance-6", text: "Drops of water hollow out a stone.", author: "Seneca", source: "Natural Questions" },
-    { id: "perseverance-7", text: "Difficulties strengthen the mind, as labour does the body.", author: "Seneca", source: "On Providence" }
+    { id: "perseverance-7", text: "Difficulties strengthen the mind, as labour does the body.", author: "Seneca", source: "On Providence" },
+    { id: "perseverance-8", text: "If one accomplishes some good though with toil, the toil passes, but the good remains.", author: "Musonius Rufus", source: "Fragments" },
+    { id: "perseverance-9", text: "I made a prosperous voyage when I suffered shipwreck.", author: "Zeno of Citium", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.5" },
+    { id: "perseverance-10", text: "Better to trip with the feet than with the tongue.", author: "Zeno of Citium", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.26" }
   ],
   Serenity: [
     { id: "serenity-1", text: "Very little is needed to make a happy life; it is all within yourself, in your way of thinking.", author: "Marcus Aurelius", source: "Meditations, 7.67" },
@@ -224,7 +249,9 @@ window.ALTIORA_QUOTES = {
     { id: "accountability-4", text: "Never esteem anything as of advantage to you that will make you break your word or lose your self-respect.", author: "Marcus Aurelius", source: "Meditations, 3.7" },
     { id: "accountability-5", text: "First say to yourself what you would be; and then do what you have to do.", author: "Epictetus", source: "Discourses, 3.23" },
     { id: "accountability-6", text: "How long are you going to wait before you demand the best for yourself?", author: "Epictetus", source: "Enchiridion, 51" },
-    { id: "accountability-7", text: "The best revenge is not to be like your enemy.", author: "Marcus Aurelius", source: "Meditations, 6.6" }
+    { id: "accountability-7", text: "The best revenge is not to be like your enemy.", author: "Marcus Aurelius", source: "Meditations, 6.6" },
+    { id: "accountability-8", text: "Some of us deceive ourselves into thinking that we are really good, while others of us are ashamed to admit that we are not.", author: "Musonius Rufus", source: "Lectures, 2" },
+    { id: "accountability-9", text: "If I have been deprived of my country, I have not been deprived of my ability to endure exile.", author: "Musonius Rufus", source: "Lectures, 9" }
   ],
   Empathy: [
     { id: "empathy-1", text: "Whenever you are about to find fault with someone, ask yourself: What fault of mine most nearly resembles the one I am about to criticise?", author: "Marcus Aurelius", source: "Meditations, 10.30" },
@@ -233,7 +260,8 @@ window.ALTIORA_QUOTES = {
     { id: "empathy-4", text: "We were born to work together like feet, hands, and eyes.", author: "Marcus Aurelius", source: "Meditations, 2.1" },
     { id: "empathy-5", text: "Wherever there is a human being, there is an opportunity for a kindness.", author: "Seneca", source: "Moral Letters, 95" },
     { id: "empathy-6", text: "Adapt yourself to the things among which your lot has been cast, and love the people with whom destiny has ordained that you shall live.", author: "Marcus Aurelius", source: "Meditations, 6.39" },
-    { id: "empathy-7", text: "Kindness is invincible.", author: "Marcus Aurelius", source: "Meditations, 11.18" }
+    { id: "empathy-7", text: "Kindness is invincible.", author: "Marcus Aurelius", source: "Meditations, 11.18" },
+    { id: "empathy-8", text: "It is incumbent on us to respect people from the third circle as if they were those from the second, and again to respect our other relatives as if they were those from the third circle.", author: "Hierocles", source: "Stobaeus, Anthology, 4.671" }
   ],
   Balance: [
     { id: "balance-1", text: "Observe always that everything is the result of change, and get used to thinking that there is nothing Nature loves so well as to change existing forms and to make new ones like them.", author: "Marcus Aurelius", source: "Meditations, 4.36" },
@@ -251,7 +279,10 @@ window.ALTIORA_QUOTES = {
     { id: "purpose-4", text: "Begin at once to live, and count each separate day as a separate life.", author: "Seneca", source: "Moral Letters, 101" },
     { id: "purpose-5", text: "A person's worth is measured by the worth of what he values.", author: "Marcus Aurelius", source: "Meditations, 7.3" },
     { id: "purpose-6", text: "How long are you going to wait before you demand the best for yourself?", author: "Epictetus", source: "Enchiridion, 51" },
-    { id: "purpose-7", text: "The universe is transformation: life is opinion.", author: "Marcus Aurelius", source: "Meditations, 4.3" }
+    { id: "purpose-7", text: "The universe is transformation: life is opinion.", author: "Marcus Aurelius", source: "Meditations, 4.3" },
+    { id: "purpose-8", text: "The end may be defined as life in accordance with nature, or, in other words, in accordance with our own human nature as well as that of the universe.", author: "Zeno of Citium", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.87" },
+    { id: "purpose-9", text: "Living virtuously is equivalent to living in accordance with experience of the actual course of nature.", author: "Chrysippus", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.87" },
+    { id: "purpose-10", text: "There is no other end in becoming good than to become happy and to live happily for the remainder of our lives.", author: "Musonius Rufus", source: "Lectures, 6" }
   ],
   Steadiness: [
     { id: "steadiness-1", text: "Be like the promontory against which the waves continually break, but it stands firm and tames the fury of the water around it.", author: "Marcus Aurelius", source: "Meditations, 4.49" },
@@ -260,7 +291,9 @@ window.ALTIORA_QUOTES = {
     { id: "steadiness-4", text: "Confine yourself to the present.", author: "Marcus Aurelius", source: "Meditations" },
     { id: "steadiness-5", text: "The first rule is to keep an untroubled spirit.", author: "Marcus Aurelius", source: "Meditations" },
     { id: "steadiness-6", text: "Well-being is realised by small steps, but is truly no small thing.", author: "Zeno of Citium", source: "Diogenes Laertius, Lives, 7.26" },
-    { id: "steadiness-7", text: "A man should be upright, not be kept upright.", author: "Marcus Aurelius", source: "Meditations, 3.5" }
+    { id: "steadiness-7", text: "A man should be upright, not be kept upright.", author: "Marcus Aurelius", source: "Meditations, 3.5" },
+    { id: "steadiness-8", text: "Our individual natures are parts of the nature of the whole universe.", author: "Chrysippus", source: "Diogenes Laertius, Lives of the Eminent Philosophers, 7.87" },
+    { id: "steadiness-9", text: "Thou hast fitted things together, good and evil, that there reigns one everlasting Reason in them all.", author: "Cleanthes", source: "Hymn to Zeus" }
   ],
   Kindness: [
     { id: "kindness-1", text: "Kindness is invincible.", author: "Marcus Aurelius", source: "Meditations, 11.18" },
